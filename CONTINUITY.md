@@ -37,6 +37,15 @@
   - `tests/test_runners_reader_dispatch.py`
   - `tests/test_tune_reader_dispatch.py`
   - 当前验证：`python -m pytest -q` 通过 7 tests。
+- 在隔离 worktree 中实现 split-aware single-task reader：
+  - branch: `feature/split-aware-reader`
+  - worktree: `/share/org/YZWL/yzbsl_zhangchao/xinzhou/gs_train/.worktrees/split-aware-reader`
+  - `single_task_feature_label` 支持 `features + labels + splits + fold`
+  - 默认 `train_splits=["train"]`，默认 `test_splits=["test"]`
+  - 可显式设置 `train_splits=["train", "valid"]`
+  - 按 `sample` 从 split 表选择 fold 内 train/test 样本，再与 label 和 feature 表对齐。
+  - 新增公开 helper `build_dataset_from_frames(...)`，避免 reader 依赖私有 `_build_dataset_from_frames(...)`。
+  - 当前验证：`python -m pytest -q` 通过 9 tests。
 - 确认 `rice2k_shujun` 当前 label 文件格式：
 
 ```text
@@ -85,6 +94,10 @@ queue,cpus,memory_gb_limit,gpu_count,resource_reason,random_seed,status
   - 缺省 `data.format` 且存在 `train_features/test_features/labels` 时自动推断为 `legacy_feature_label`
   - 未知 `data.format` 抛出清晰 `ValueError`
   - runner/tune 通过 config-based reader 进入数据加载层。
+- 已实现 `single_task_feature_label` split-aware 数据读取：
+  - 旧三路径模式仍可用：`train_features/test_features/labels`
+  - 新增 fold 模式：`features/labels/splits/fold`
+  - location one-hot 等 label context columns 会保留并并入训练特征。
 - 新增推荐接口：
   - 单任务 tabular reader：读取 `features + labels` 或已合并的 supervised table
   - 多任务 GxE reader：读取项目层预构建的 genotype table、environment table、trait matrix、mask matrix

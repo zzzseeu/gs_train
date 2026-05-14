@@ -78,3 +78,84 @@ def test_read_data_bundle_legacy_infers_without_format(tmp_path: Path) -> None:
 
     assert bundle.train.samples.tolist() == ["s1"]
     assert bundle.test.samples.tolist() == ["s2"]
+
+
+def test_read_data_bundle_single_task_feature_label_uses_predefined_fold(tmp_path: Path) -> None:
+    features = tmp_path / "features.csv"
+    labels = tmp_path / "labels.csv"
+    splits = tmp_path / "sample_splits.csv"
+
+    write_csv(
+        features,
+        [
+            {"sample": "s1", "f1": 1.0},
+            {"sample": "s2", "f1": 2.0},
+            {"sample": "s3", "f1": 3.0},
+            {"sample": "s4", "f1": 4.0},
+            {"sample": "s5", "f1": 5.0},
+        ],
+    )
+    write_csv(
+        labels,
+        [
+            {"sample": "s1", "value": 10.0, "location_Hunan": 1, "location_Beijing": 0},
+            {"sample": "s2", "value": 20.0, "location_Hunan": 0, "location_Beijing": 1},
+            {"sample": "s3", "value": 30.0, "location_Hunan": 1, "location_Beijing": 0},
+            {"sample": "s4", "value": 40.0, "location_Hunan": 0, "location_Beijing": 1},
+            {"sample": "s5", "value": 50.0, "location_Hunan": 1, "location_Beijing": 0},
+        ],
+    )
+    write_csv(
+        splits,
+        [
+            {"sample": "s1", "fold": 0, "split": "train", "split_group": "internal_cv"},
+            {"sample": "s2", "fold": 0, "split": "valid", "split_group": "internal_cv"},
+            {"sample": "s3", "fold": 0, "split": "test", "split_group": "internal_cv"},
+            {"sample": "s4", "fold": 1, "split": "test", "split_group": "internal_cv"},
+            {"sample": "s5", "fold": "external", "split": "test", "split_group": "external_test"},
+        ],
+    )
+
+    bundle = read_data_bundle(
+        {
+            "format": "single_task_feature_label",
+            "features": features,
+            "labels": labels,
+            "splits": splits,
+            "fold": 0,
+            "train_splits": ["train", "valid"],
+            "test_splits": ["test"],
+        }
+    )
+
+    assert bundle.train.samples.tolist() == ["s1", "s2"]
+    assert bundle.test.samples.tolist() == ["s3"]
+    assert bundle.train.feature_names == ["location_Hunan", "location_Beijing", "f1"]
+    assert bundle.test.feature_names == ["location_Hunan", "location_Beijing", "f1"]
+    assert bundle.train.X.tolist() == [[1.0, 0.0, 1.0], [0.0, 1.0, 2.0]]
+    assert bundle.test.X.tolist() == [[1.0, 0.0, 3.0]]
+
+
+def test_read_data_bundle_single_task_feature_label_rejects_empty_fold(tmp_path: Path) -> None:
+    features = tmp_path / "features.csv"
+    labels = tmp_path / "labels.csv"
+    splits = tmp_path / "sample_splits.csv"
+
+    write_csv(features, [{"sample": "s1", "f1": 1.0}])
+    write_csv(labels, [{"sample": "s1", "value": 10.0}])
+    write_csv(splits, [{"sample": "s1", "fold": 0, "split": "train", "split_group": "internal_cv"}])
+
+    try:
+        read_data_bundle(
+            {
+                "format": "single_task_feature_label",
+                "features": features,
+                "labels": labels,
+                "splits": splits,
+                "fold": 99,
+            }
+        )
+    except ValueError as exc:
+        assert "No train samples selected" in str(exc)
+    else:
+        raise AssertionError("Expected empty fold selection to raise ValueError")

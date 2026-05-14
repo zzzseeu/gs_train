@@ -224,6 +224,22 @@ def build_dataset(feature_path: str | Path, label_path: str | Path, split_name: 
     )
 
 
+def build_dataset_from_frames(
+    feature_df: pd.DataFrame,
+    label_df: pd.DataFrame,
+    feature_path: str | Path,
+    label_path: str | Path,
+    split_name: str = "dataset",
+) -> TabularDataset:
+    return _build_dataset_from_frames(
+        feature_df=feature_df,
+        label_df=label_df,
+        feature_path=feature_path,
+        label_path=label_path,
+        split_name=split_name,
+    )
+
+
 def load_data_bundle(
     train_feature_path: str | Path,
     test_feature_path: str | Path,
