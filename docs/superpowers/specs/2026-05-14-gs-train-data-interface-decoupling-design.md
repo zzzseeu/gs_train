@@ -10,15 +10,9 @@
 
 ## Goals
 
-- 保留当前训练框架可用性，不破坏现有三路径接口：
-
-```text
-data.train_features
-data.test_features
-data.labels
-```
-
-- 新增清晰的数据读取接口，支持项目层生成的训练就绪表格。
+- 保留当前训练框架可用性。
+- 只保留一套单任务 YAML 数据接口，避免多套数据划分语义并存。
+- 支持项目层生成的训练就绪表格。
 - 让 `gs-train` 不再负责原始 VCF、phenotype correction、trait/location/year/replicate 规则。
 - 支持 `rice2k_shujun` 当前 GS v01 输出形态：
 
@@ -38,7 +32,7 @@ single_task_labels/{blue,blup}/{trait}_labels.csv
 - 不在 `gs-train` 中实现 SNP feature set 构建。
 - 不在 `gs-train` 中实现 BLUE/BLUP phenotype correction。
 - 不在 `gs-train` 中决定 location/trait/year/replicate 编码规则。
-- 不在第一阶段删除当前 `load_data_bundle(...)` 和现有 YAML 字段。
+- 不维护第二套单任务 YAML 入口。
 
 ## Current State
 
@@ -55,9 +49,9 @@ gs_train/models/
 Current single-task flow:
 
 ```text
-train feature table + test feature table + shared label table
--> load_data_bundle(...)
--> DataBundle(train=TabularDataset, test=TabularDataset)
+feature table + label table + sample split assignment
+-> read_data_bundle(...)
+-> DataBundle(train=TabularDataset, valid=TabularDataset | None, test=TabularDataset)
 -> trainer.fit(data)
 ```
 
@@ -266,18 +260,15 @@ Core rules:
 
 ## Public API Changes
 
-### Keep Existing API
+### Stable Public API
 
 Keep:
 
 ```python
-load_data_bundle(train_feature_path, test_feature_path, label_path)
 build_dataset(feature_path, label_path, split_name="dataset")
 DataBundle
 TabularDataset
 ```
-
-Mark as legacy-compatible in documentation, not deprecated immediately.
 
 ### Add Reader Config Dispatcher
 
@@ -291,16 +282,13 @@ Dispatch by:
 
 ```yaml
 data:
-  format: legacy_feature_label
+  format: single_task_feature_label
 ```
 
-Supported initial formats:
+Supported format:
 
 ```text
-legacy_feature_label
 single_task_feature_label
-single_task_supervised
-multitask_gxe_prebuilt
 ```
 
 ### Single-Task Reader
@@ -311,28 +299,7 @@ Add:
 read_single_task_bundle(config: dict) -> DataBundle
 ```
 
-Supported config patterns:
-
-Feature + label:
-
-```yaml
-data:
-  format: single_task_feature_label
-  train_features: path/to/train_features.csv
-  test_features: path/to/test_features.csv
-  labels: path/to/labels.csv
-```
-
-Supervised split tables:
-
-```yaml
-data:
-  format: single_task_supervised
-  train_table: path/to/train.csv
-  test_table: path/to/test.csv
-```
-
-Feature + label + split table:
+Supported config pattern:
 
 ```yaml
 data:
@@ -340,12 +307,14 @@ data:
   features: path/to/features.csv
   labels: path/to/labels.csv
   splits: path/to/sample_splits.csv
-  fold: 0
-  train_splits: ["train", "valid"]
-  test_splits: ["test"]
+  heldout_cv_fold: 1
+  validation:
+    method: random
+    fraction: 0.2
+    seed: 42
 ```
 
-The split-table mode is useful for `rice2k_shujun` baseline tasks.
+The split assignment table uses `sample,split_group,cv_fold`.
 
 ### Multitask Reader
 
@@ -378,17 +347,30 @@ This replaces package-side phenotype pivoting.
 Add later in runner layer:
 
 ```python
-run_task_from_manifest(manifest_path: str | Path, task_id: str, output_dir: str | Path | None = None) -> dict
+run_manifest_from_config(
+    base_config: dict,
+    manifest_path: str | Path,
+    task_ids: list[str] | str | None = None,
+    output_dir: str | Path | None = None,
+    fail_fast: bool = False,
+) -> dict
 ```
 
 Initial behavior:
 
-- read one row from manifest
-- map row fields into a normal `run_from_config` config
-- execute one fold/task
-- write task-level summary
+- read selected rows from manifest
+- map row fields into normal `run_from_config` configs
+- execute one task per manifest row
+- write task-level output directories
+- write `manifest_run_summary.json` and `manifest_run_summary.csv`
 
 The manifest schema remains project-owned. `gs-train` only requires a documented minimal subset.
+
+CLI:
+
+```bash
+gs-train --config configs/base.yaml --manifest task_manifest.csv --output-dir runs/batch
+```
 
 ## Runner Changes
 
@@ -408,32 +390,31 @@ data = read_data_bundle(config["data"])
 
 Default behavior:
 
-- If `data.format` is missing and legacy keys exist, use `legacy_feature_label`.
-- This keeps old configs working.
+- If `data.format` is missing and `features/labels/splits` exist, use `single_task_feature_label`.
+- Single-task training has one supported data layout.
 
 ## Tune Changes
 
-Current `run_grid_search(...)` accepts separate feature and label paths. Keep this function for compatibility, but add a config-based variant:
+Tuning uses the same config-based reader:
 
 ```python
 run_grid_search_from_config(data_config: dict, ...)
 ```
 
-Then update `run_from_config` to call the config-based version when tuning is enabled.
+`run_from_config` calls this config-based variant when tuning is enabled.
 
 ## Migration Plan
 
-### Phase 1: Documentation And Compatibility
+### Phase 1: Unified Single-Task Reader
 
 - Add this design doc.
 - Add data schema docs.
-- Add `read_data_bundle(...)` dispatcher while keeping old functions.
+- Add `read_data_bundle(...)` dispatcher.
 - Route `run_from_config` through dispatcher.
-- Add tests for current legacy behavior.
+- Remove old three-path YAML behavior.
 
 ### Phase 2: New Readers
 
-- Implement `single_task_supervised`.
 - Implement split-table mode for project-generated feature + label files.
 - Implement `multitask_gxe_prebuilt`.
 - Add tests using small CSV fixtures.
@@ -459,11 +440,11 @@ Unit tests should cover:
 - Required column validation.
 - Duplicate sample rejection in feature tables.
 - Non-numeric feature and label handling.
-- Feature column mismatch between train/test.
+- Feature column mismatch between train/valid/test.
 - Label/context columns merged into feature frame.
-- Split-table train/test selection.
+- Split-table train/valid/test selection.
 - Multitask prebuilt mask validation.
-- Legacy config fallback when `data.format` is absent.
+- Single-task format inference when `features/labels/splits` exist.
 
 Minimal test fixtures should be tiny and live in tests, not in project result directories.
 
@@ -473,18 +454,6 @@ Minimal test fixtures should be tiny and live in tests, not in project result di
 - Existing trainers expect `data.train.X`, `data.train.y`, `data.test.X`, `data.test.y`; preserve these fields.
 - GxE trainer expects `genotype_X`, `environment_X`, `y`, `mask`, `traits`; prebuilt reader must populate the same dataclass.
 - `tune.py` currently constructs data once before Ray trials; config-based readers should preserve that behavior.
-
-## Recommended Immediate Implementation
-
-The first code change should be small:
-
-1. Create `gs_train/readers.py`.
-2. Move only dispatch logic into it.
-3. Call existing `load_data_bundle(...)` for `legacy_feature_label`.
-4. Update `runners.py` to use the dispatcher.
-5. Add a legacy config fallback test.
-
-This gives a stable extension point without destabilizing model code.
 
 ## Open Questions
 

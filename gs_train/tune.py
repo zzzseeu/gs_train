@@ -177,36 +177,3 @@ def run_grid_search_from_config(
         resources_per_trial=resources_per_trial,
         max_concurrent_trials=max_concurrent_trials,
     )
-
-
-def run_grid_search(
-    model_name: str,
-    train_feature_path: str,
-    test_feature_path: str,
-    label_path: str,
-    output_dir: str | Path,
-    param_grid: dict,
-    trainer_factory,
-    random_state: int,
-    ray_num_cpus: int | None = None,
-    ray_num_gpus: int | None = None,
-    resources_per_trial: dict | None = None,
-    max_concurrent_trials: int | None = None,
-) -> dict:
-    return run_grid_search_from_config(
-        model_name=model_name,
-        data_config={
-            "format": "legacy_feature_label",
-            "train_features": train_feature_path,
-            "test_features": test_feature_path,
-            "labels": label_path,
-        },
-        output_dir=output_dir,
-        param_grid=param_grid,
-        trainer_factory=trainer_factory,
-        random_state=random_state,
-        ray_num_cpus=ray_num_cpus,
-        ray_num_gpus=ray_num_gpus,
-        resources_per_trial=resources_per_trial,
-        max_concurrent_trials=max_concurrent_trials,
-    )

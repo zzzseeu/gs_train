@@ -6,6 +6,12 @@ This document defines stable input and output schemas for `gs-train`.
 
 Project repositories construct training-ready data. `gs-train` validates those files, builds data bundles, trains models, and writes standardized run outputs.
 
+Model-specific validation behavior is documented in:
+
+```text
+docs/schemas/model_validation_usage.md
+```
+
 ## Single-Task Label Table
 
 Required columns:
@@ -144,6 +150,25 @@ Rules:
 - A manifest row should map to one independent training task.
 - A manifest runner should merge a default YAML config with row-level overrides.
 - Manifest aggregation must not retrain models.
+
+CLI batch execution:
+
+```bash
+gs-train --config configs/base.yaml --manifest task_manifest.csv --output-dir runs/batch
+```
+
+Optional task selection:
+
+```bash
+gs-train --config configs/base.yaml --manifest task_manifest.csv --task-id task_001 --task-id task_002
+```
+
+Manifest batch outputs:
+
+```text
+manifest_run_summary.json
+manifest_run_summary.csv
+```
 
 ## Run Summary Schema
 

@@ -6,7 +6,7 @@
 
 当前已确认的问题是：包内 `gs_train.data` 同时承担了数据读取、schema 校验、样本对齐、label 合并、GxE 多任务 phenotype 构造、环境 one-hot 解析等职责；而实际科研项目如 `rice2k_shujun` 已经在项目层生成训练就绪的 label、genotype matrix、split 和 task manifest。这导致项目层数据构建与包内 data 模块职责重复。
 
-推荐方向：将数据集生成构造从 `gs-train` 中解耦。`gs-train` 保留统一数据读取接口、数据容器、schema 校验、训练入口、模型实现、评估和报告；项目或实验目录负责从原始 VCF/表型/QC/特征选择结果构建训练就绪数据。当前主线正在把 `DataBundle.valid` 从 reader 贯通到 runner summary，后续再决定各模型如何消费 validation set。
+推荐方向：将数据集生成构造从 `gs-train` 中解耦。`gs-train` 保留统一数据读取接口、数据容器、schema 校验、训练入口、模型实现、评估和报告；项目或实验目录负责从原始 VCF/表型/QC/特征选择结果构建训练就绪数据。当前单任务 YAML 已收敛为一套 `single_task_feature_label` 配置，manifest runner 已支持批量任务。
 
 ## Latest Completed Tasks
 
@@ -18,9 +18,8 @@
   - `CONTINUITY.md`
   - `PROJECT_CONTEXT.md`
   - `AGENTS.md`
-- 新增数据接口解耦设计与实施计划：
+- 新增数据接口解耦设计：
   - `docs/superpowers/specs/2026-05-14-gs-train-data-interface-decoupling-design.md`
-  - `docs/superpowers/plans/2026-05-14-gs-train-data-interface-decoupling.md`
 - 初始化 Git 版本控制：
   - repository root: `/share/org/YZWL/yzbsl_zhangchao/xinzhou/gs_train`
   - default branch: `main`
@@ -31,7 +30,6 @@
   - 新增 `gs_train/readers.py`
   - `run_from_config` 单任务路径改为通过 `read_data_bundle(config["data"])`
   - tuning 路径新增 `run_grid_search_from_config(data_config=...)`
-  - 旧 `run_grid_search(train_feature_path, test_feature_path, label_path, ...)` 保持兼容。
 - 新增测试：
   - `tests/test_readers.py`
   - `tests/test_runners_reader_dispatch.py`
@@ -40,10 +38,8 @@
 - 在隔离 worktree 中实现 split-aware single-task reader：
   - branch: `feature/split-aware-reader`
   - worktree: `/share/org/YZWL/yzbsl_zhangchao/xinzhou/gs_train/.worktrees/split-aware-reader`
-  - `single_task_feature_label` 支持 `features + labels + splits + fold`
-  - 默认 `train_splits=["train"]`，默认 `test_splits=["test"]`
-  - 可显式设置 `train_splits=["train", "valid"]`
-  - 按 `sample` 从 split 表选择 fold 内 train/test 样本，再与 label 和 feature 表对齐。
+  - `single_task_feature_label` 统一为 `features + labels + splits + heldout_cv_fold`
+  - 按 `sample,split_group,cv_fold` 从 split 表选择 train/valid/test 样本，再与 label 和 feature 表对齐。
   - 新增公开 helper `build_dataset_from_frames(...)`，避免 reader 依赖私有 `_build_dataset_from_frames(...)`。
   - 当前验证：`python -m pytest -q` 通过 9 tests。
 - 在隔离 worktree 中修正正式 CV fold 语义：
@@ -74,6 +70,24 @@
   - 新增 `docs/schemas/training_io_schema.md`
   - 覆盖 single-task label、feature、split assignment、DataBundle、task manifest、run summary、metrics.json、CV metrics、prediction、metrics_long 聚合长表。
   - 回补 `docs/superpowers/specs/2026-05-14-gs-train-data-interface-decoupling-design.md` 中 metrics 和 prediction 输出 contract。
+- 实现 task manifest 批量 runner：
+  - branch: `feature/task-manifest-runner`
+  - worktree: `/share/org/YZWL/yzbsl_zhangchao/xinzhou/gs_train/.worktrees/task-manifest-runner`
+  - 新增 `run_manifest_from_config(base_config, manifest_path, task_ids=None, output_dir=None, fail_fast=False)`
+  - CLI 新增 `--manifest`、`--task-id`、`--manifest-fail-fast`
+  - manifest 行会覆盖普通 YAML config 中的 `model`、`features/genotype_path`、`labels/label_path`、`heldout_cv_fold/fold`、`random_seed/seed`、`output_dir`
+  - 批量输出 `manifest_run_summary.json` 和 `manifest_run_summary.csv`
+  - 新增测试 `tests/test_manifest_runner.py`、`tests/test_cli_manifest.py`
+- 收敛单任务 YAML 到唯一版本：
+  - 只支持 `data.format=single_task_feature_label`
+  - 数据字段统一为 `features`、`labels`、`splits`、`heldout_cv_fold`、`validation`
+  - CLI 移除数据路径覆盖参数，避免命令行继续暴露第二套数据入口
+  - `readers.py` 移除三路径和预定义 split 读取分支
+  - `tune.py` 只保留 `run_grid_search_from_config(data_config=...)`
+- 明确模型 validation 使用语义：
+  - 新增 `docs/schemas/model_validation_usage.md`
+  - 当前 LightGBM/MLP/GxE/rrBLUP 主要使用 trainer-internal CV on `data.train`；`DataBundle.valid` 已进入 runner summary，但多数 trainer 尚未消费。
+  - 目标行为：LightGBM/MLP/GxE 使用 `valid` 做最终 early stopping/checkpointing；rrBLUP/GBLUP 仅用于可选比较/报告；Ridge/ElasticNet 用于 alpha/l1-ratio 选择。
 - 确认 `rice2k_shujun` 当前 label 文件格式：
 
 ```text
@@ -113,18 +127,13 @@ queue,cpus,memory_gb_limit,gpu_count,resource_reason,random_seed,status
   - 提供 `DataBundle` / multitask bundle
   - 调用 LightGBM、rrBLUP、MLP、GxE Transformer 等 trainer
   - 输出 metrics、predictions、model artifact、report
-- 保留向后兼容接口：
-  - 当前 `data.train_features`
-  - 当前 `data.test_features`
-  - 当前 `data.labels`
-  - 当前 `load_data_bundle(...)`
-- 已实现兼容 reader dispatcher：
-  - 缺省 `data.format` 且存在 `train_features/test_features/labels` 时自动推断为 `legacy_feature_label`
+- 已实现统一 reader dispatcher：
+  - 当前单任务 YAML 只保留 `single_task_feature_label`
+  - 缺省 `data.format` 且存在 `features/labels/splits` 时自动推断为 `single_task_feature_label`
   - 未知 `data.format` 抛出清晰 `ValueError`
   - runner/tune 通过 config-based reader 进入数据加载层。
 - 已实现 `single_task_feature_label` split-aware 数据读取：
-  - 旧三路径模式仍可用：`train_features/test_features/labels`
-  - 新增 fold 模式：`features/labels/splits/fold`
+  - 统一模式：`features/labels/splits/heldout_cv_fold`
   - location one-hot 等 label context columns 会保留并并入训练特征。
 - 已修正推荐数据划分语义：
   - Step01 应输出样本所属折：`sample,split_group,cv_fold`
@@ -142,6 +151,11 @@ queue,cpus,memory_gb_limit,gpu_count,resource_reason,random_seed,status
   - LightGBM/MLP 可用 validation set 做 early stopping 或调参监控。
   - rrBLUP/GBLUP/Ridge/ElasticNet 可使用相同 train/valid/test 结构做 `cv_eval`、模型选择和最终评估。
   - 外部测试集始终与训练、验证、内部 CV evaluation 隔离。
+- 当前 trainer validation 事实：
+  - LightGBM regression/classification：内部 GroupKFold on `data.train` 用于 early stopping 和 best_iteration；最终评估在 `data.test`。
+  - MLP/GxE：内部 GroupKFold on `data.train` 用于 early stopping/best_epoch；最终评估在 `data.test`。
+  - rrBLUP：内部 GroupKFold on `data.train` 用于稳定性和方差/惩罚参数报告；最终评估在 `data.test`。
+  - `DataBundle.valid` 当前可记录但尚未被上述 trainer 统一消费。
 - 新增推荐接口：
   - 单任务 tabular reader：读取 `features + labels` 或已合并的 supervised table
   - 多任务 GxE reader：读取项目层预构建的 genotype table、environment table、trait matrix、mask matrix
@@ -174,7 +188,7 @@ queue,cpus,memory_gb_limit,gpu_count,resource_reason,random_seed,status
   - strict intersection：29 SNPs
   - harmonized intersection：86 SNPs, 57 sites require dosage flip
   - union：112,275 SNPs
-  - Step 06 baseline task manifest 已生成，等待训练入口实现。
+  - Step 06 baseline task manifest 已生成，可对接当前 manifest runner。
 
 ## Active Problems
 
@@ -183,6 +197,7 @@ queue,cpus,memory_gb_limit,gpu_count,resource_reason,random_seed,status
 - `DataBundle.valid` 已能从 reader 进入 runner summary，但 LightGBM、MLP、rrBLUP 等 trainer 尚未形成统一 validation 消费策略。
 - metrics schema 已有文档基础版，但代码层还没有统一的 metrics/prediction writer 或 schema validator。
 - 当前部分 trainer 可能将 `NaN` 写入 JSON；目标 schema 要求缺失或未定义指标写为 `null`，后续需要统一 sanitizer。
+- manifest runner 已有批量执行主路径，但还没有并行执行、失败重试、任务状态恢复、或项目级 `metrics_long.csv` 聚合器。
 - 当前 plotting 默认输出 PNG；科研项目规则倾向 PDF，需要在后续报告/图表规范中统一。
 - 当前 `pyproject.toml` optional dependency 写的是 `pyrrBLUP`，但项目规则确认 Python import 名为 `pyrrblup`，后续需要核对包名与 import 名。
 
@@ -192,26 +207,23 @@ queue,cpus,memory_gb_limit,gpu_count,resource_reason,random_seed,status
   - 会复制每个项目自己的 phenotype/QC/VCF/feature-set 规则。
   - 会让训练框架依赖具体实验设计。
   - 会增加维护成本，并使同一训练框架难以复用于其他作物或其他数据组织方式。
-- 不建议一次性删除 `gs_train.data` 现有接口。原因：
+- 不建议删除 `gs_train.data` 核心 dataclass 和通用构建函数。原因：
   - 当前 runner、tune、trainer、reporting 已依赖 `DataBundle`。
-  - 参考项目当前训练准备可能仍可复用旧三路径接口。
-  - 应以兼容迁移方式演进。
+  - reader 和 trainer 仍需要稳定的 `TabularDataset` / `DataBundle` 协议。
 
 ## Next Steps
 
-1. 增加 task manifest 批量执行入口：
-   - manifest 不是单次训练必需参数。
-   - manifest runner 负责把默认 YAML 与每行 task overrides 合并。
-   - 每行 task 可覆盖 `heldout_cv_fold`、模型、输入路径、输出路径、seed 和资源字段。
-2. 明确各模型对 validation set 的消费策略：
-   - LightGBM/MLP：用于 early stopping、调参监控或模型选择。
-   - rrBLUP/GBLUP/Ridge/ElasticNet：用于统一 `cv_eval` 和稳定性评估，最终 test fold 不参与调参。
-3. 实现 metrics/prediction schema helper：
+1. 实现 metrics/prediction schema helper：
    - 统一 `metrics.json`、`cv_fold_metrics.csv`、`cv_summary.csv`、`test_predictions.csv` 的写出规则。
    - 将 `NaN` / `Infinity` 统一清洗为 JSON `null`。
    - 为 `metrics_long.csv` 聚合预留标准字段。
+2. 实现项目级或 package-level `metrics_long.csv` 聚合器，用于读取 manifest batch outputs 并汇总所有 task metrics。
+3. 分阶段让 trainer 消费 `DataBundle.valid`：
+   - 先 LightGBM regression/classification。
+   - 再 MLP/GxE final validation loader。
+   - rrBLUP/GBLUP/Ridge/ElasticNet 保持 fit/eval 分离，按需输出 `valid_<metric>`。
 4. 继续迁出或标记弃用包内项目特异构造逻辑，保留通用 reader、schema 校验和 `DataBundle`。
-5. 为 reader 和 metrics schema 添加更多小型单元测试，覆盖样本对齐、重复 sample、特征列不一致、mask 校验、metric name 规范。
+5. 为 reader、manifest runner 和 metrics schema 添加更多小型单元测试。
 
 ## Important File Paths
 
@@ -226,6 +238,7 @@ queue,cpus,memory_gb_limit,gpu_count,resource_reason,random_seed,status
 /share/org/YZWL/yzbsl_zhangchao/xinzhou/gs_train/gs_train/tune.py
 /share/org/YZWL/yzbsl_zhangchao/xinzhou/gs_train/gs_train/models/
 /share/org/YZWL/yzbsl_zhangchao/xinzhou/gs_train/docs/schemas/training_io_schema.md
+/share/org/YZWL/yzbsl_zhangchao/xinzhou/gs_train/docs/schemas/model_validation_usage.md
 ```
 
 Reference project:

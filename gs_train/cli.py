@@ -15,9 +15,10 @@ def build_parser() -> argparse.ArgumentParser:
             YAML fields:
               task.type              ml | dl
               task.model             lightgbm | lightgbm_binary | lightgbm_multiclass | mlp | gxe_cross_attention
-              data.train_features    path to train feature csv/parquet
-              data.test_features     path to test feature csv/parquet
-              data.labels            path to full label csv/parquet
+              data.features          path to feature csv/parquet
+              data.labels            path to label csv/parquet
+              data.splits            path to sample split csv/parquet
+              data.heldout_cv_fold   outer CV fold held out for evaluation
               model.params           model-specific parameters
               tuning.enabled         true | false
               tuning.param_grid      grid search space
@@ -32,6 +33,7 @@ def build_parser() -> argparse.ArgumentParser:
             Example:
               python train.py --config configs/lightgbm_example.yaml
               python train.py --config configs/mlp_example.yaml --output-dir ./runs/debug_mlp --disable-tuning
+              python train.py --config configs/base.yaml --manifest task_manifest.csv --output-dir ./runs/batch
             """
         ),
     )
@@ -45,11 +47,6 @@ def build_parser() -> argparse.ArgumentParser:
         help="Override task.model from YAML.",
     )
 
-    data_group = parser.add_argument_group("Data Overrides")
-    data_group.add_argument("--train-features", help="Override data.train_features.")
-    data_group.add_argument("--test-features", help="Override data.test_features.")
-    data_group.add_argument("--labels", help="Override data.labels.")
-
     runtime_group = parser.add_argument_group("Runtime Overrides")
     runtime_group.add_argument("--seed", type=int, help="Override runtime.seed.")
     runtime_group.add_argument("--output-dir", help="Override output.dir.")
@@ -57,6 +54,22 @@ def build_parser() -> argparse.ArgumentParser:
         "--disable-tuning",
         action="store_true",
         help="Disable tuning.enabled even if YAML sets it to true.",
+    )
+
+    manifest_group = parser.add_argument_group("Manifest Batch Runs")
+    manifest_group.add_argument(
+        "--manifest",
+        help="Optional task manifest CSV. When set, each selected manifest row runs as one task.",
+    )
+    manifest_group.add_argument(
+        "--task-id",
+        action="append",
+        help="Run only the selected task_id. May be repeated or comma-separated.",
+    )
+    manifest_group.add_argument(
+        "--manifest-fail-fast",
+        action="store_true",
+        help="Stop manifest execution after the first failed task.",
     )
 
     reporting_group = parser.add_argument_group("Reporting Overrides")
@@ -92,7 +105,7 @@ def load_yaml_config(path: str | Path) -> dict:
 def main() -> None:
     args = build_parser().parse_args()
 
-    from gs_train.runners import merge_config_overrides, run_from_config
+    from gs_train.runners import merge_config_overrides, run_from_config, run_manifest_from_config
 
     config = load_yaml_config(args.config)
     config["config_path"] = str(Path(args.config))
@@ -101,9 +114,6 @@ def main() -> None:
         {
             "task_type": args.task_type,
             "model": args.model,
-            "train_features": args.train_features,
-            "test_features": args.test_features,
-            "labels": args.labels,
             "seed": args.seed,
             "output_dir": args.output_dir,
             "disable_tuning": args.disable_tuning,
@@ -113,6 +123,15 @@ def main() -> None:
             "report_output_dir": args.report_output_dir,
         },
     )
+    if args.manifest:
+        run_manifest_from_config(
+            base_config=config,
+            manifest_path=args.manifest,
+            task_ids=args.task_id,
+            output_dir=args.output_dir or config.get("output", {}).get("dir"),
+            fail_fast=args.manifest_fail_fast,
+        )
+        return
     run_from_config(config)
 
 

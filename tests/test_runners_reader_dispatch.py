@@ -52,10 +52,12 @@ def test_run_from_config_uses_reader_dispatch(monkeypatch, tmp_path: Path) -> No
     monkeypatch.setattr("gs_train.runners.trainer_factory_by_task", fake_trainer_factory)
 
     data_config = {
-        "format": "legacy_feature_label",
-        "train_features": "train.csv",
-        "test_features": "test.csv",
+        "format": "single_task_feature_label",
+        "features": "features.csv",
         "labels": "labels.csv",
+        "splits": "sample_splits.csv",
+        "heldout_cv_fold": 1,
+        "validation": {"method": "random", "fraction": 0.2, "seed": 7},
     }
     summary = run_from_config(
         {

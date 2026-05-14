@@ -69,9 +69,10 @@ def _build_feature_importance_table(frame: pd.DataFrame) -> tuple[list[str], lis
 def build_training_report(loaded: LoadedRunArtifacts) -> TrainingReport:
     config = loaded.config or {}
     input_data = {
-        "train_features_path": config.get("data", {}).get("train_features"),
-        "test_features_path": config.get("data", {}).get("test_features"),
+        "features_path": config.get("data", {}).get("features"),
         "label_path": config.get("data", {}).get("labels"),
+        "splits_path": config.get("data", {}).get("splits"),
+        "heldout_cv_fold": config.get("data", {}).get("heldout_cv_fold"),
     }
     training_config = {
         "task": config.get("task", {}),

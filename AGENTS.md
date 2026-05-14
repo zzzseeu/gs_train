@@ -59,6 +59,8 @@ validation.seed=<integer>
 
 - `validation.method=cv_fold` is an advanced explicit strategy, not the default recommendation.
 - `task_manifest` is optional and should only be required for batch/HPC task execution.
+- Manifest batch execution must merge a base YAML config with row-level overrides and must not make manifest required for single-run debugging.
+- Manifest batch summaries should be written as `manifest_run_summary.json` and `manifest_run_summary.csv`.
 
 - Data readers must:
   - cast `sample` to string
@@ -103,6 +105,12 @@ validation.seed=<integer>
   - `cv_fold_metrics.csv` uses one row per internal CV fold.
   - `cv_summary.csv` uses `metric,mean,std`.
   - prediction files use `observed` and `predicted` consistently.
+- Validation usage rules:
+  - `DataBundle.test` is reserved for final fold-level evaluation.
+  - trainer-internal CV metrics must be reported as internal CV, not as outer heldout-fold test metrics.
+  - `DataBundle.valid` may be present before all trainers consume it; summaries must still report its size.
+  - LightGBM/MLP/GxE target behavior is to use `valid` for final early stopping when available.
+  - rrBLUP/GBLUP target behavior is to use `valid` only for optional comparison/reporting, not early stopping.
 
 ## Shell And HPC Rules
 

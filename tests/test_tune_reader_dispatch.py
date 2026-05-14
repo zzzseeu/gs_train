@@ -1,11 +1,17 @@
 from pathlib import Path
 
-from gs_train.tune import run_grid_search, run_grid_search_from_config
+from gs_train.tune import run_grid_search_from_config
 
 
 def test_run_grid_search_from_config_uses_reader_dispatch(monkeypatch, tmp_path: Path) -> None:
     calls = {}
-    data_config = {"format": "legacy_feature_label", "train_features": "train.csv"}
+    data_config = {
+        "format": "single_task_feature_label",
+        "features": "features.csv",
+        "labels": "labels.csv",
+        "splits": "sample_splits.csv",
+        "heldout_cv_fold": 1,
+    }
     sentinel_data = object()
 
     def fake_read_data_bundle(config: dict):
@@ -32,32 +38,3 @@ def test_run_grid_search_from_config_uses_reader_dispatch(monkeypatch, tmp_path:
     assert calls["grid_kwargs"]["data"] is sentinel_data
     assert calls["grid_kwargs"]["model_name"] == "fake_model"
     assert result["best_config"] == {"alpha": 1}
-
-
-def test_legacy_run_grid_search_wraps_paths_as_legacy_config(monkeypatch, tmp_path: Path) -> None:
-    calls = {}
-
-    def fake_run_grid_search_from_config(**kwargs):
-        calls.update(kwargs)
-        return {"best_config": {}, "best_metrics": {}}
-
-    monkeypatch.setattr("gs_train.tune.run_grid_search_from_config", fake_run_grid_search_from_config)
-
-    result = run_grid_search(
-        model_name="fake_model",
-        train_feature_path="train.csv",
-        test_feature_path="test.csv",
-        label_path="labels.csv",
-        output_dir=tmp_path,
-        param_grid={},
-        trainer_factory=lambda output_dir, seed, params: None,
-        random_state=3,
-    )
-
-    assert calls["data_config"] == {
-        "format": "legacy_feature_label",
-        "train_features": "train.csv",
-        "test_features": "test.csv",
-        "labels": "labels.csv",
-    }
-    assert result == {"best_config": {}, "best_metrics": {}}

@@ -89,6 +89,7 @@ Stable output schemas are documented in:
 
 ```text
 docs/schemas/training_io_schema.md
+docs/schemas/model_validation_usage.md
 ```
 
 Core run outputs:
@@ -101,6 +102,13 @@ cv_fold_metrics.csv
 cv_summary.csv
 cv_fold_predictions.csv
 metrics_long.csv
+```
+
+Manifest batch runner outputs:
+
+```text
+manifest_run_summary.json
+manifest_run_summary.csv
 ```
 
 ## Environment Variable Design
@@ -210,6 +218,8 @@ reporting.*
 - Project-level aggregation should use long-form metrics with an explicit `evaluation_set`.
 - Unknown-genotype external test sets must remain isolated from training, validation, feature selection, label selection, and tuning.
 - Task manifests should support independent HPC training jobs and a separate aggregation step.
+- Manifest execution should merge base YAML defaults with manifest row overrides. Single-run YAML must remain valid without a manifest.
+- Validation behavior should distinguish explicit `DataBundle.valid`, trainer-internal CV folds, heldout outer test folds, and fixed external test samples.
 - Model outputs should be comparable across trait, label method, feature set, model, fold, and evaluation set.
 
 ## Reference Project Context
