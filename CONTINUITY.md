@@ -91,6 +91,7 @@
 - 在隔离 worktree 中实现 prebuilt multi-task GxE reader 与 runner 接线：
   - branch: `feature/multitask-prebuilt`
   - worktree: `/share/org/YZWL/yzbsl_zhangchao/xinzhou/gs_train/.worktrees/multitask-prebuilt`
+  - merged to `main`: commit `0039e9d`
   - 新增 `data.format=multitask_gxe_prebuilt`
   - 多任务 YAML 统一为 `genotype_features + phenotype_table + splits + heldout_cv_fold + traits + environment_columns`
   - 多任务 phenotype 表允许同一样本多环境行，schema 为 `sample,environment_signature,<environment columns>,<trait columns>,mask_<trait columns>`
@@ -223,18 +224,17 @@ queue,cpus,memory_gb_limit,gpu_count,resource_reason,random_seed,status
 
 ## Next Steps
 
-1. 完成当前 `feature/multitask-prebuilt` 的全量测试、编译检查、合并主线和清理 worktree。
-2. 实现 metrics/prediction schema helper：
+1. 实现 metrics/prediction schema helper：
    - 统一 `metrics.json`、`cv_fold_metrics.csv`、`cv_summary.csv`、`test_predictions.csv` 的写出规则。
    - 将 `NaN` / `Infinity` 统一清洗为 JSON `null`。
    - 为 `metrics_long.csv` 聚合预留标准字段。
-3. 实现项目级或 package-level `metrics_long.csv` 聚合器，用于读取 manifest batch outputs 并汇总所有 task metrics。
-4. 分阶段让 trainer 消费 `DataBundle.valid`：
+2. 实现项目级或 package-level `metrics_long.csv` 聚合器，用于读取 manifest batch outputs 并汇总所有 task metrics。
+3. 分阶段让 trainer 消费 `DataBundle.valid`：
    - 先 LightGBM regression/classification。
    - 再 MLP/GxE final validation loader。
    - rrBLUP/GBLUP/Ridge/ElasticNet 保持 fit/eval 分离，按需输出 `valid_<metric>`。
-5. 继续迁出或标记弃用包内项目特异构造逻辑，保留通用 reader、schema 校验和 `DataBundle` / `MultitaskGXEDataBundle`。
-6. 为 reader、manifest runner 和 metrics schema 添加更多小型单元测试。
+4. 继续迁出或标记弃用包内项目特异构造逻辑，保留通用 reader、schema 校验和 `DataBundle` / `MultitaskGXEDataBundle`。
+5. 为 reader、manifest runner 和 metrics schema 添加更多小型单元测试。
 
 ## Important File Paths
 
