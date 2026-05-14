@@ -27,3 +27,6 @@ env/
 *.log
 ray_results/
 ray_tune/
+
+# Local git worktrees
+.worktrees/
