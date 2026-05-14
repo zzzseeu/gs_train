@@ -1,0 +1,114 @@
+@page {
+  size: A4;
+  margin: 12mm;
+}
+
+body {
+  font-family: "Helvetica Neue", Arial, sans-serif;
+  margin: 24px;
+  color: #1f2937;
+  background: #f8fafc;
+}
+
+.page-header {
+  margin-bottom: 24px;
+}
+
+.section {
+  background: #ffffff;
+  border: 1px solid #dbe4ee;
+  border-radius: 10px;
+  padding: 16px 18px;
+  margin-bottom: 16px;
+  break-inside: avoid;
+}
+
+h1,
+h2,
+h3 {
+  color: #0f172a;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+th,
+td {
+  border-bottom: 1px solid #e5e7eb;
+  text-align: left;
+  padding: 8px;
+}
+
+.warning-list {
+  color: #9a3412;
+}
+
+.gallery-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 16px;
+}
+
+.gallery-card {
+  margin: 0;
+  padding: 12px;
+  border: 1px solid #dbe4ee;
+  border-radius: 8px;
+  background: #f8fafc;
+  break-inside: avoid;
+}
+
+.gallery-card figcaption {
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+
+.gallery-image {
+  width: 100%;
+  display: block;
+  border-radius: 6px;
+  background: #ffffff;
+}
+
+.table-scroll-wrap {
+  max-height: 520px;
+  overflow: auto;
+  border: 1px solid #dbe4ee;
+  border-radius: 8px;
+}
+
+.spreadsheet-table {
+  min-width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+.spreadsheet-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  background: #e2e8f0;
+}
+
+.spreadsheet-table .sticky-col {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  background: #ffffff;
+}
+
+.spreadsheet-table thead .sticky-col {
+  z-index: 4;
+  background: #cbd5e1;
+}
+
+.spreadsheet-table tbody tr:nth-child(even) td {
+  background: #f8fafc;
+}
+
+.spreadsheet-table td:not(:first-child),
+.spreadsheet-table th:not(:first-child) {
+  text-align: right;
+}

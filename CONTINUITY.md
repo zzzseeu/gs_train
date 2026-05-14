@@ -1,0 +1,217 @@
+# CONTINUITY
+
+## Current Stage
+
+`gs-train` 当前处于训练框架稳定化与数据边界重构设计阶段。
+
+当前已确认的问题是：包内 `gs_train.data` 同时承担了数据读取、schema 校验、样本对齐、label 合并、GxE 多任务 phenotype 构造、环境 one-hot 解析等职责；而实际科研项目如 `rice2k_shujun` 已经在项目层生成训练就绪的 label、genotype matrix、split 和 task manifest。这导致项目层数据构建与包内 data 模块职责重复。
+
+推荐方向：将数据集生成构造从 `gs-train` 中解耦。`gs-train` 保留统一数据读取接口、数据容器、schema 校验、训练入口、模型实现、评估和报告；项目或实验目录负责从原始 VCF/表型/QC/特征选择结果构建训练就绪数据。
+
+## Latest Completed Tasks
+
+- 查看了 `gs_train.data`、`gs_train.runners`、`gs_train.interfaces`、`gs_train.tune` 和主要模型实现。
+- 查看了参考项目：
+  - `/share/org/YZWL/yzbsl_zhangchao/xinzhou/project/rice2k_shujun`
+  - GS v01 已生成训练就绪的 label 文件、genotype 矩阵、sample split、label selection、baseline task manifest。
+- 新增长期连续性文件：
+  - `CONTINUITY.md`
+  - `PROJECT_CONTEXT.md`
+  - `AGENTS.md`
+- 新增数据接口解耦设计与实施计划：
+  - `docs/superpowers/specs/2026-05-14-gs-train-data-interface-decoupling-design.md`
+  - `docs/superpowers/plans/2026-05-14-gs-train-data-interface-decoupling.md`
+- 初始化 Git 版本控制：
+  - repository root: `/share/org/YZWL/yzbsl_zhangchao/xinzhou/gs_train`
+  - default branch: `main`
+  - `.gitignore` 已排除 `build/`、`*.egg-info/`、`__pycache__/`、`.pytest_cache/` 等生成物。
+- 确认 `rice2k_shujun` 当前 label 文件格式：
+
+```text
+sample,value,location_Beijing,location_Fujian,...
+```
+
+- 确认 `rice2k_shujun` 当前 genotype 文件格式：
+
+```text
+sample,Chr1:...,Chr2:..., ...
+```
+
+- 确认 `rice2k_shujun` 当前 task manifest 已包含：
+
+```text
+task_id,phase,comparison_name,trait,label_method,feature_set,model,fold,
+label_path,genotype_path,n_train_rows_for_memory,row_count_basis,n_features,
+queue,cpus,memory_gb_limit,gpu_count,resource_reason,random_seed,status
+```
+
+## Key Decisions
+
+- `gs-train` 不应长期负责项目特异的数据集构造。
+- 项目层或实验层应负责：
+  - 原始 VCF 解析与 dosage 矩阵生成
+  - SNP feature set 构建
+  - AgroNT/GWAS-QTL/LD-pruned/intersection/union 等特征集定义
+  - BLUE/BLUP label 生成
+  - trait/location/year/replicate 规则
+  - sample split、external test、fold 划分
+  - label policy 和 task manifest
+- `gs-train` 应负责：
+  - 读取训练就绪表格或 manifest
+  - 校验稳定 schema
+  - 合并 feature 与 label
+  - 过滤缺失样本并记录过滤统计
+  - 提供 `DataBundle` / multitask bundle
+  - 调用 LightGBM、rrBLUP、MLP、GxE Transformer 等 trainer
+  - 输出 metrics、predictions、model artifact、report
+- 保留向后兼容接口：
+  - 当前 `data.train_features`
+  - 当前 `data.test_features`
+  - 当前 `data.labels`
+  - 当前 `load_data_bundle(...)`
+- 新增推荐接口：
+  - 单任务 tabular reader：读取 `features + labels` 或已合并的 supervised table
+  - 多任务 GxE reader：读取项目层预构建的 genotype table、environment table、trait matrix、mask matrix
+  - task manifest runner：按 task manifest 中的一行或一组行训练，便于 HPC 并行。
+- `gs_train.data.load_multitask_gxe_data_bundle` 中从多个 phenotype 文件构造 multitask wide frame 的逻辑应迁出 `gs-train`，放在项目层脚本中。
+
+## Current Best Results
+
+- `gs-train` 当前已具备基础训练框架：
+  - CLI：`gs-train = gs_train.cli:main`
+  - 配置入口：YAML config + CLI overrides
+  - ML models：LightGBM regression/classification、rrBLUP
+  - DL models：Lightning MLP、GxE cross-attention
+  - Tuning：Ray Tune grid search
+  - Reporting：Jinja2 HTML / WeasyPrint PDF
+- `rice2k_shujun` 当前 GS v01 项目数据状态：
+  - fixed external test：25 samples
+  - internal CV：1,975 samples, 5 folds
+  - VCF 与 split 交集：1,982 samples
+  - LD-pruned feature set：97,448 SNPs
+  - GWAS-QTL feature set：14,856 SNPs
+  - strict intersection：29 SNPs
+  - harmonized intersection：86 SNPs, 57 sites require dosage flip
+  - union：112,275 SNPs
+  - Step 06 baseline task manifest 已生成，等待训练入口实现。
+
+## Active Problems
+
+- `gs_train.data` 目前职责过重，混合了通用读取接口和 rice-like 项目构造逻辑。
+- `gs_train.interfaces.BaseTrainer.fit` 类型依赖 `DataBundle`，未来需要允许 single-task bundle 与 multitask bundle 的清晰协议。
+- `gs_train.tune.run_grid_search` 直接调用 `load_data_bundle`，尚未抽象为 reader interface。
+- 当前 plotting 默认输出 PNG；科研项目规则倾向 PDF，需要在后续报告/图表规范中统一。
+- 当前 `pyproject.toml` optional dependency 写的是 `pyrrBLUP`，但项目规则确认 Python import 名为 `pyrrblup`，后续需要核对包名与 import 名。
+
+## Failed Attempts
+
+- 不建议继续在 `gs-train` 内扩展项目特异数据构造逻辑。原因：
+  - 会复制每个项目自己的 phenotype/QC/VCF/feature-set 规则。
+  - 会让训练框架依赖具体实验设计。
+  - 会增加维护成本，并使同一训练框架难以复用于其他作物或其他数据组织方式。
+- 不建议一次性删除 `gs_train.data` 现有接口。原因：
+  - 当前 runner、tune、trainer、reporting 已依赖 `DataBundle`。
+  - 参考项目当前训练准备可能仍可复用旧三路径接口。
+  - 应以兼容迁移方式演进。
+
+## Next Steps
+
+1. 设计 `gs-train` 数据接口重构 spec：
+   - 保留 legacy `load_data_bundle`
+   - 增加 `read_single_task_bundle(config)`
+   - 增加 `read_multitask_gxe_bundle(config)`
+   - 增加 task manifest 单任务执行接口
+2. 将数据构造职责明确迁入项目层：
+   - `rice2k_shujun/scripts/gs_experiments/` 继续负责 genotype、label、split、task manifest。
+   - `gs-train` 只读这些训练就绪产物。
+3. 在 `gs-train` 中新增稳定 schema 文档：
+   - single-task labels
+   - genotype features
+   - supervised table
+   - multitask GxE table
+   - task manifest
+4. 逐步重构代码：
+   - 抽出 `schemas` / `readers`
+   - runners 使用 reader registry
+   - tune 不直接依赖 `load_data_bundle`
+   - 多任务 phenotype 构造逻辑标记 deprecated 或迁出
+5. 为 reader 添加小型单元测试，使用最小 CSV fixture 覆盖样本对齐、重复 sample、特征列不一致、mask 校验。
+
+## Important File Paths
+
+`gs-train` package:
+
+```text
+/share/org/YZWL/yzbsl_zhangchao/xinzhou/gs_train/
+/share/org/YZWL/yzbsl_zhangchao/xinzhou/gs_train/pyproject.toml
+/share/org/YZWL/yzbsl_zhangchao/xinzhou/gs_train/gs_train/data.py
+/share/org/YZWL/yzbsl_zhangchao/xinzhou/gs_train/gs_train/runners.py
+/share/org/YZWL/yzbsl_zhangchao/xinzhou/gs_train/gs_train/interfaces.py
+/share/org/YZWL/yzbsl_zhangchao/xinzhou/gs_train/gs_train/tune.py
+/share/org/YZWL/yzbsl_zhangchao/xinzhou/gs_train/gs_train/models/
+```
+
+Reference project:
+
+```text
+/share/org/YZWL/yzbsl_zhangchao/xinzhou/project/rice2k_shujun/
+/share/org/YZWL/yzbsl_zhangchao/xinzhou/project/rice2k_shujun/scripts/gs_experiments/
+/share/org/YZWL/yzbsl_zhangchao/xinzhou/project/rice2k_shujun/results/gs_experiments/v01_blue_blup_snp_model_ablation/
+```
+
+Reference training-ready outputs:
+
+```text
+results/gs_experiments/v01_blue_blup_snp_model_ablation/00_inputs/single_task_labels/
+results/gs_experiments/v01_blue_blup_snp_model_ablation/01_splits/sample_splits.csv
+results/gs_experiments/v01_blue_blup_snp_model_ablation/04_genotype_dataset/genotype_features/
+results/gs_experiments/v01_blue_blup_snp_model_ablation/04_genotype_dataset/genotype_dataset_index.csv
+results/gs_experiments/v01_blue_blup_snp_model_ablation/06_baseline_models/task_manifest.csv
+```
+
+## Runtime Environment
+
+- Current shell context:
+
+```text
+cwd: /share/org/YZWL/yzbsl_zhangchao/xinzhou/gs_train/gs_train
+timezone: Asia/Shanghai
+date: 2026-05-14
+```
+
+- Current base Python check from `gs_train` root:
+
+```text
+python 3.12.0
+numpy 2.3.4
+pandas 2.3.3
+sklearn 1.7.2
+```
+
+- Current base environment missing model dependencies:
+
+```text
+lightgbm: missing
+torch: missing
+lightning: missing
+ray: missing
+pyrrblup: missing
+```
+
+- Project-level known environments from `rice2k_shujun`:
+
+```text
+bioinfo-py: common Python analysis, QC, plotting, tabular processing
+dl_train: deep learning / model training workflows; pyrrblup expected here
+rrblup: R BLUE/BLUP correction with lme4, readr, dplyr, jsonlite, emmeans
+R-4.3.1: alternative R environment for BLUE-related packages
+```
+
+- HPC rules inherited from reference project:
+
+```text
+c01: CPU jobs, memory = 11GB per requested CPU
+g02: GPU jobs, 4 x NVIDIA Tesla L20, every 16 CPUs allocates 1 GPU
+Use csub < path/to/job_script.sh so #CSUB directives are parsed.
+Prefer /share/apps/anaconda3/bin/conda run -n <env> <command> in job scripts.
+```

@@ -1,0 +1,36 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "gs-train"
+version = "0.1.0"
+description = "Genomic selection model training CLI"
+requires-python = ">=3.10"
+dependencies = [
+    "numpy",
+    "pandas",
+    "pyarrow",
+    "PyYAML",
+    "scikit-learn",
+    "scipy",
+    "joblib",
+    "lightgbm",
+    "matplotlib",
+]
+
+[project.optional-dependencies]
+rrblup = ["pyrrBLUP"]
+dl = ["torch", "lightning"]
+tune = ["ray[tune]"]
+report = ["jinja2", "weasyprint"]
+all = ["gs-train[rrblup,dl,tune,report]"]
+
+[project.scripts]
+gs-train = "gs_train.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["gs_train*"]
+
+[tool.setuptools.package-data]
+gs_train = ["templates/*"]

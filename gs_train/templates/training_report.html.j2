@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Training Report</title>
+    <link rel="stylesheet" href="{{ css_path }}" />
+  </head>
+  <body>
+    <header class="page-header">
+      <h1>Training Report</h1>
+      <p>{{ report.meta.model }} | {{ report.meta.run_dir }}</p>
+    </header>
+
+    {% if report.warnings %}
+    <section class="section warning-list">
+      <h2>Warnings</h2>
+      <ul>
+        {% for warning in report.warnings %}
+        <li>{{ warning }}</li>
+        {% endfor %}
+      </ul>
+    </section>
+    {% endif %}
+
+    <section class="section">
+      <h2>Run Overview</h2>
+      <table>
+        <tr><th>Model</th><td>{{ report.meta.model }}</td></tr>
+        <tr><th>Task Type</th><td>{{ report.meta.task_type }}</td></tr>
+        <tr><th>Train Size</th><td>{{ report.meta.train_size }}</td></tr>
+        <tr><th>Test Size</th><td>{{ report.meta.test_size }}</td></tr>
+        <tr><th>Feature Dim</th><td>{{ report.meta.feature_dim }}</td></tr>
+      </table>
+    </section>
+
+    <section class="section">
+      <h2>Input Data Summary</h2>
+      <table>
+        <tr><th>Train Features</th><td>{{ report.input_data.train_features_path }}</td></tr>
+        <tr><th>Test Features</th><td>{{ report.input_data.test_features_path }}</td></tr>
+        <tr><th>Labels</th><td>{{ report.input_data.label_path }}</td></tr>
+      </table>
+    </section>
+
+    <section class="section">
+      <h2>Core Evaluation Metrics</h2>
+      <table>
+        <thead>
+          <tr><th>Metric</th><th>Value</th></tr>
+        </thead>
+        <tbody>
+          {% for row in report.metrics_table %}
+          <tr><td>{{ row.metric }}</td><td>{{ row.value }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </section>
+
+    <section class="section">
+      <h2>Prediction Analysis</h2>
+      <h3>Largest Error Samples</h3>
+      <table>
+        <thead>
+          <tr><th>Sample</th><th>Observed</th><th>Predicted</th><th>Abs Error</th></tr>
+        </thead>
+        <tbody>
+          {% for row in report.prediction_analysis.largest_errors %}
+          <tr>
+            <td>{{ row.sample }}</td>
+            <td>{{ row.observed }}</td>
+            <td>{{ row.predicted }}</td>
+            <td>{{ row.abs_error }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </section>
+
+    <section class="section">
+      <h2>Chart Gallery</h2>
+
+      {% if generated_figures %}
+      <h3>Generated Analysis Figures</h3>
+      <div class="gallery-grid">
+        {% for figure in generated_figures %}
+        <figure class="gallery-card">
+          <figcaption>{{ figure.title }}</figcaption>
+          <img src="{{ figure.path }}" alt="{{ figure.title }}" class="gallery-image" />
+        </figure>
+        {% endfor %}
+      </div>
+      {% endif %}
+
+      {% if artifact_gallery %}
+      <h3>Training Artifact Gallery</h3>
+      <div class="gallery-grid">
+        {% for artifact in artifact_gallery %}
+        <figure class="gallery-card">
+          <figcaption>{{ artifact.title }}</figcaption>
+          <img src="{{ artifact.path }}" alt="{{ artifact.title }}" class="gallery-image" />
+        </figure>
+        {% endfor %}
+      </div>
+      {% endif %}
+    </section>
+
+    {% if report.feature_importance_available %}
+    <section class="section">
+      <h2>Feature Importance Table</h2>
+      <div class="table-scroll-wrap">
+        <table class="spreadsheet-table">
+          <thead>
+            <tr>
+              {% for column in report.feature_importance_columns %}
+              <th class="{% if loop.first %}sticky-col{% endif %}">{{ column }}</th>
+              {% endfor %}
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in report.feature_importance_rows %}
+            <tr>
+              {% for column in report.feature_importance_columns %}
+              <td class="{% if loop.first %}sticky-col{% endif %}">{{ row[column] }}</td>
+              {% endfor %}
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+    {% endif %}
+  </body>
+</html>

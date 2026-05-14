@@ -1,0 +1,215 @@
+# PROJECT_CONTEXT
+
+## Project Goal
+
+`gs-train` is a reusable genomic selection training package.
+
+Its long-term role is to train and evaluate GS models from prepared tabular or manifest-based inputs, not to own raw project data construction. The package should be usable across rice and future GS projects where phenotype correction, genotype matrix construction, SNP selection, sample splitting, and task generation are handled by the project or experiment repository.
+
+## Scope Boundary
+
+`gs-train` owns:
+
+- unified training CLI
+- YAML config parsing and overrides
+- stable data reader contracts
+- data containers for model training
+- schema validation for training-ready inputs
+- sample/feature/label alignment checks
+- model trainers
+- metrics
+- prediction export
+- report generation
+- optional hyperparameter tuning
+
+Project or experiment repositories own:
+
+- raw phenotype parsing
+- phenotype QC
+- BLUE/BLUP or other correction workflows
+- VCF parsing and dosage extraction
+- SNP feature-set construction
+- trait/location/year/replicate-specific rules
+- sample split design
+- label selection policy
+- HPC task manifest generation
+- project-specific summaries and figures
+
+## Data Contract Principles
+
+Training-ready single-task label table:
+
+```text
+sample,value,<optional context/location/env feature columns>
+```
+
+Training-ready genotype or generic feature table:
+
+```text
+sample,<feature_1>,<feature_2>,...
+```
+
+Preferred single-task supervised table:
+
+```text
+sample,value,<feature_1>,<feature_2>,...
+```
+
+For location-aware rice GS, location one-hot columns may be in the label/context table and SNP features in the genotype table. `gs-train` may merge them by `sample`, but it should not decide how locations are encoded.
+
+Training-ready multitask GxE inputs should be constructed outside the package and read through a stable contract, for example:
+
+```text
+sample,environment_signature,<env_* columns>,<trait columns>,<mask_trait columns>
+```
+
+plus:
+
+```text
+sample,<genotype feature columns>
+```
+
+## Environment Variable Design
+
+No package-specific environment variable is currently required.
+
+If future workflows need environment variables, prefer explicit names:
+
+```text
+GS_TRAIN_CONFIG
+GS_TRAIN_OUTPUT_DIR
+GS_TRAIN_DATA_ROOT
+GS_TRAIN_NUM_THREADS
+```
+
+YAML config values should take precedence over environment variables. CLI overrides should take precedence over YAML.
+
+## Directory Structure
+
+Package repository:
+
+```text
+gs_train/
+  pyproject.toml
+  gs_train/
+    cli.py
+    data.py
+    interfaces.py
+    runners.py
+    tune.py
+    metrics.py
+    plotting.py
+    models/
+    reporting/
+    templates/
+```
+
+Recommended future structure:
+
+```text
+gs_train/
+  schemas.py
+  readers.py
+  data.py
+  runners.py
+  models/
+  reporting/
+```
+
+Reference project structure:
+
+```text
+rice2k_shujun/
+  scripts/gs_experiments/
+  scripts/project_utils/
+  results/gs_experiments/<experiment_version>/
+    configs/
+    jobs/
+    logs/
+    00_inputs/
+    01_splits/
+    02_feature_sets/
+    03_agront_scoring/
+    04_genotype_dataset/
+    05_label_selection/
+    06_baseline_models/
+```
+
+## Naming Conventions
+
+- Package name: `gs-train`
+- Python import package: `gs_train`
+- CLI command: `gs-train`
+- Model names currently used in config:
+
+```text
+lightgbm
+lightgbm_binary
+lightgbm_multiclass
+rrblup
+mlp
+gxe_cross_attention
+```
+
+- Stable task fields:
+
+```text
+task.type
+task.model
+task.objective
+data.*
+model.params
+tuning.*
+runtime.*
+output.dir
+reporting.*
+```
+
+## Experiment Design Principles
+
+- Raw data processing belongs in project repositories.
+- Training-ready files should be immutable inputs to `gs-train` runs.
+- Every training run should record input paths, model name, parameters, random seed, sample counts, feature counts, and metrics.
+- Unknown-genotype external test sets must remain isolated from training, validation, feature selection, label selection, and tuning.
+- Task manifests should support independent HPC training jobs and a separate aggregation step.
+- Model outputs should be comparable across trait, label method, feature set, model, fold, and evaluation set.
+
+## Reference Project Context
+
+Current rice reference project:
+
+```text
+/share/org/YZWL/yzbsl_zhangchao/xinzhou/project/rice2k_shujun
+```
+
+Current GS experiment:
+
+```text
+results/gs_experiments/v01_blue_blup_snp_model_ablation
+```
+
+Reference label design:
+
+```text
+continuous y_BLUE
+continuous y_BLUP
+```
+
+Reference feature design:
+
+```text
+genotype SNP features + location one-hot features
+```
+
+Reference model families:
+
+```text
+rrBLUP
+GBLUP
+Ridge
+ElasticNet
+LightGBM
+RandomForest
+MLP
+GxE cross-attention / Transformer-like models
+```
