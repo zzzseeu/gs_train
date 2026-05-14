@@ -36,6 +36,18 @@ sample,<numeric feature columns>
 sample,value,<numeric feature columns>
 ```
 
+- Stable prebuilt multitask GxE phenotype schema:
+
+```text
+sample,environment_signature,<environment columns>,<trait columns>,mask_<trait columns>
+```
+
+- Stable prebuilt multitask GxE genotype schema:
+
+```text
+sample,<numeric genotype feature columns>
+```
+
 - Stable task manifest fields should include:
 
 ```text
@@ -65,6 +77,7 @@ validation.seed=<integer>
 - Data readers must:
   - cast `sample` to string
   - reject duplicate sample IDs in feature tables unless the schema explicitly allows repeated rows
+  - allow repeated sample IDs in prebuilt multitask phenotype tables for multiple environment rows
   - validate numeric features
   - fail clearly on missing required columns
   - record matched and filtered sample counts

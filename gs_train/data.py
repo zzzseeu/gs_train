@@ -69,6 +69,7 @@ class MultitaskGXEDataset:
 class MultitaskGXEDataBundle:
     train: MultitaskGXEDataset
     test: MultitaskGXEDataset
+    valid: MultitaskGXEDataset | None = None
 
 
 def build_prediction_frame(dataset: TabularDataset, y_pred: np.ndarray) -> pd.DataFrame:

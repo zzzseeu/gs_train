@@ -57,7 +57,7 @@ sample,value,<feature_1>,<feature_2>,...
 
 For location-aware rice GS, location one-hot columns may be in the label/context table and SNP features in the genotype table. `gs-train` may merge them by `sample`, but it should not decide how locations are encoded.
 
-Training-ready multitask GxE inputs should be constructed outside the package and read through a stable contract, for example:
+Training-ready multitask GxE inputs are constructed outside the package and read with `data.format=multitask_gxe_prebuilt`:
 
 ```text
 sample,environment_signature,<env_* columns>,<trait columns>,<mask_trait columns>
@@ -68,6 +68,8 @@ plus:
 ```text
 sample,<genotype feature columns>
 ```
+
+The current multi-task reader uses the same `sample,split_group,cv_fold` split table and the same `heldout_cv_fold` / `validation` semantics as single-task readers.
 
 Recommended sample split assignment table:
 

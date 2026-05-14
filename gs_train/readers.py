@@ -9,6 +9,7 @@ import pandas as pd
 from gs_train.data import (
     DataBundle,
     MultitaskGXEDataBundle,
+    MultitaskGXEDataset,
     build_dataset_from_frames,
     read_table,
     validate_feature_table,
@@ -16,7 +17,8 @@ from gs_train.data import (
 )
 
 SINGLE_TASK_FEATURE_LABEL = "single_task_feature_label"
-SUPPORTED_DATA_FORMATS = {SINGLE_TASK_FEATURE_LABEL}
+MULTITASK_GXE_PREBUILT = "multitask_gxe_prebuilt"
+SUPPORTED_DATA_FORMATS = {SINGLE_TASK_FEATURE_LABEL, MULTITASK_GXE_PREBUILT}
 
 
 def infer_data_format(data_config: dict[str, Any]) -> str:
@@ -27,6 +29,10 @@ def infer_data_format(data_config: dict[str, Any]) -> str:
     single_task_keys = {"features", "labels", "splits"}
     if single_task_keys.issubset(data_config):
         return SINGLE_TASK_FEATURE_LABEL
+
+    multitask_keys = {"genotype_features", "phenotype_table", "splits", "traits", "environment_columns"}
+    if multitask_keys.issubset(data_config):
+        return MULTITASK_GXE_PREBUILT
 
     raise ValueError(
         "Unable to infer data format. Set data.format explicitly. "
@@ -136,6 +142,83 @@ def _build_dataset_for_samples(
     )
 
 
+def _validate_multitask_phenotype_table(
+    df: pd.DataFrame,
+    path: str | Path,
+    traits: list[str],
+    environment_columns: list[str],
+    mask_prefix: str,
+) -> pd.DataFrame:
+    required = {"sample", *environment_columns, *traits, *[f"{mask_prefix}{trait}" for trait in traits]}
+    missing = sorted(required - set(df.columns))
+    if missing:
+        raise ValueError(f"{path} missing required multitask phenotype columns: {missing}")
+
+    result = df.copy()
+    result["sample"] = result["sample"].astype(str)
+    if "environment_signature" not in result.columns:
+        result["environment_signature"] = result[environment_columns].astype(str).agg("|".join, axis=1)
+    else:
+        result["environment_signature"] = result["environment_signature"].astype(str)
+    for column in [*environment_columns, *traits, *[f"{mask_prefix}{trait}" for trait in traits]]:
+        result[column] = pd.to_numeric(result[column], errors="coerce").fillna(0.0)
+    mask_cols = [f"{mask_prefix}{trait}" for trait in traits]
+    result = result.loc[result[mask_cols].sum(axis=1) > 0].copy()
+    if result.empty:
+        raise ValueError(f"{path} has no multitask rows with at least one observed trait mask")
+    return result
+
+
+def _build_multitask_dataset_for_samples(
+    genotype_df: pd.DataFrame,
+    phenotype_df: pd.DataFrame,
+    samples: set[str],
+    genotype_path: str | Path,
+    phenotype_path: str | Path,
+    split_name: str,
+    traits: list[str],
+    environment_columns: list[str],
+    mask_prefix: str,
+) -> MultitaskGXEDataset:
+    split_genotype_df = genotype_df[genotype_df["sample"].astype(str).isin(samples)].copy()
+    split_phenotype_df = phenotype_df[phenotype_df["sample"].astype(str).isin(samples)].copy()
+    genotype_samples = set(split_genotype_df["sample"].astype(str))
+    phenotype_samples = set(split_phenotype_df["sample"].astype(str))
+    shared_samples = genotype_samples & phenotype_samples
+    if not shared_samples:
+        raise ValueError(
+            f"No matched samples found for {split_name} between genotype file {genotype_path} and phenotype file {phenotype_path}"
+        )
+
+    split_genotype_df = split_genotype_df[split_genotype_df["sample"].astype(str).isin(shared_samples)].copy()
+    split_phenotype_df = split_phenotype_df[split_phenotype_df["sample"].astype(str).isin(shared_samples)].copy()
+    merged = split_phenotype_df.merge(split_genotype_df, on="sample", how="inner", validate="many_to_one")
+    if merged.empty:
+        raise ValueError(
+            f"No matched rows found for {split_name} between genotype file {genotype_path} and phenotype file {phenotype_path}"
+        )
+
+    genotype_feature_names = [column for column in genotype_df.columns if column != "sample"]
+    mask_columns = [f"{mask_prefix}{trait}" for trait in traits]
+    merged = merged.sort_values(["sample", "environment_signature"]).reset_index(drop=True)
+    frame = merged[["sample", *environment_columns, *traits, *mask_columns]].copy()
+    frame = frame.rename(columns={f"{mask_prefix}{trait}": f"mask_{trait}" for trait in traits})
+    return MultitaskGXEDataset(
+        samples=merged["sample"].to_numpy(dtype=str),
+        genotype_feature_names=genotype_feature_names,
+        environment_feature_names=environment_columns,
+        traits=traits,
+        genotype_X=merged[genotype_feature_names].to_numpy(dtype=np.float32),
+        environment_X=merged[environment_columns].to_numpy(dtype=np.float32),
+        y=merged[traits].to_numpy(dtype=np.float32),
+        mask=merged[mask_columns].to_numpy(dtype=np.float32),
+        frame=frame,
+        original_genotype_sample_count=len(samples),
+        matched_genotype_sample_count=len(shared_samples),
+        filtered_genotype_sample_count=len(samples) - len(shared_samples),
+    )
+
+
 def _read_single_task_feature_label_bundle(data_config: dict[str, Any]) -> DataBundle:
     _require_keys(data_config, {"features", "labels", "splits", "heldout_cv_fold"}, SINGLE_TASK_FEATURE_LABEL)
 
@@ -188,10 +271,81 @@ def _read_single_task_feature_label_bundle(data_config: dict[str, Any]) -> DataB
     return DataBundle(train=train, valid=valid, test=test)
 
 
+def _read_multitask_gxe_prebuilt_bundle(data_config: dict[str, Any]) -> MultitaskGXEDataBundle:
+    _require_keys(
+        data_config,
+        {"genotype_features", "phenotype_table", "splits", "heldout_cv_fold", "traits", "environment_columns"},
+        MULTITASK_GXE_PREBUILT,
+    )
+
+    genotype_path = Path(data_config["genotype_features"])
+    phenotype_path = Path(data_config["phenotype_table"])
+    splits_path = Path(data_config["splits"])
+    traits = [str(trait) for trait in data_config["traits"]]
+    environment_columns = [str(column) for column in data_config["environment_columns"]]
+    mask_prefix = str(data_config.get("mask_prefix", "mask_"))
+
+    genotype_df = validate_feature_table(read_table(genotype_path), genotype_path)
+    phenotype_df = _validate_multitask_phenotype_table(
+        read_table(phenotype_path),
+        phenotype_path,
+        traits=traits,
+        environment_columns=environment_columns,
+        mask_prefix=mask_prefix,
+    )
+    split_df = _validate_cv_fold_table(read_table(splits_path), splits_path)
+    train_samples, valid_samples, test_samples = _samples_for_cv_fold_assignment(
+        split_df=split_df,
+        heldout_cv_fold=data_config["heldout_cv_fold"],
+        validation_config=dict(data_config.get("validation", {})),
+    )
+
+    train = _build_multitask_dataset_for_samples(
+        genotype_df=genotype_df,
+        phenotype_df=phenotype_df,
+        samples=train_samples,
+        genotype_path=genotype_path,
+        phenotype_path=phenotype_path,
+        split_name=f"heldout_cv_fold_{data_config['heldout_cv_fold']}_train",
+        traits=traits,
+        environment_columns=environment_columns,
+        mask_prefix=mask_prefix,
+    )
+    valid = (
+        _build_multitask_dataset_for_samples(
+            genotype_df=genotype_df,
+            phenotype_df=phenotype_df,
+            samples=valid_samples,
+            genotype_path=genotype_path,
+            phenotype_path=phenotype_path,
+            split_name=f"heldout_cv_fold_{data_config['heldout_cv_fold']}_valid",
+            traits=traits,
+            environment_columns=environment_columns,
+            mask_prefix=mask_prefix,
+        )
+        if valid_samples is not None
+        else None
+    )
+    test = _build_multitask_dataset_for_samples(
+        genotype_df=genotype_df,
+        phenotype_df=phenotype_df,
+        samples=test_samples,
+        genotype_path=genotype_path,
+        phenotype_path=phenotype_path,
+        split_name=f"heldout_cv_fold_{data_config['heldout_cv_fold']}_test",
+        traits=traits,
+        environment_columns=environment_columns,
+        mask_prefix=mask_prefix,
+    )
+    return MultitaskGXEDataBundle(train=train, valid=valid, test=test)
+
+
 def read_data_bundle(data_config: dict[str, Any]) -> DataBundle | MultitaskGXEDataBundle:
     data_format = infer_data_format(data_config)
     if data_format == SINGLE_TASK_FEATURE_LABEL:
         return _read_single_task_feature_label_bundle(data_config)
+    if data_format == MULTITASK_GXE_PREBUILT:
+        return _read_multitask_gxe_prebuilt_bundle(data_config)
 
     raise ValueError(
         f"Unsupported data format: {data_format}. "

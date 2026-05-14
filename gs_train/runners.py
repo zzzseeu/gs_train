@@ -46,6 +46,7 @@ ML_MODELS = {"lightgbm", "lightgbm_binary", "lightgbm_multiclass", "rrblup"}
 DL_MODELS = {"mlp", "gxe_cross_attention"}
 MANIFEST_FEATURE_COLUMNS = ("features", "feature_path", "genotype_path", "genotype_features")
 MANIFEST_LABEL_COLUMNS = ("labels", "label_path")
+MANIFEST_PHENOTYPE_TABLE_COLUMNS = ("phenotype_table", "phenotype_path", "multitask_table")
 MANIFEST_SPLIT_COLUMNS = ("splits", "split_path")
 MANIFEST_FOLD_COLUMNS = ("heldout_cv_fold", "fold")
 MANIFEST_SEED_COLUMNS = ("random_seed", "seed")
@@ -154,6 +155,15 @@ def _tabular_filtering_summary(dataset) -> dict:
     }
 
 
+def _multitask_filtering_summary(dataset) -> dict:
+    return {
+        "original_genotype_samples": int(dataset.original_genotype_sample_count),
+        "matched_genotype_samples": int(dataset.matched_genotype_sample_count),
+        "filtered_genotype_samples": int(dataset.filtered_genotype_sample_count),
+        "final_rows_after_environment_expand": int(len(dataset.samples)),
+    }
+
+
 def _is_missing_manifest_value(value) -> bool:
     if value is None:
         return True
@@ -223,16 +233,29 @@ def _config_from_manifest_row(base_config: dict, row: dict, batch_output_dir: Pa
     config.setdefault("task", {})
     config["task"]["model"] = model_name
     config["task"]["type"] = str(row.get("task_type") or row.get("type") or _infer_task_type(model_name, config["task"].get("type")))
+    if "objective" in row:
+        config["task"]["objective"] = str(row["objective"])
 
     config.setdefault("data", {})
+    is_multitask = (
+        config["task"].get("objective") == "multitask_regression"
+        or config["data"].get("format") == "multitask_gxe_prebuilt"
+    )
     features = _first_present(row, MANIFEST_FEATURE_COLUMNS)
     labels = _first_present(row, MANIFEST_LABEL_COLUMNS)
+    phenotype_table = _first_present(row, MANIFEST_PHENOTYPE_TABLE_COLUMNS)
     splits = _first_present(row, MANIFEST_SPLIT_COLUMNS)
     heldout_cv_fold = _first_present(row, MANIFEST_FOLD_COLUMNS)
-    if features is not None:
+    if is_multitask:
+        config["data"]["format"] = "multitask_gxe_prebuilt"
+        if features is not None:
+            config["data"]["genotype_features"] = str(features)
+        if phenotype_table is not None:
+            config["data"]["phenotype_table"] = str(phenotype_table)
+    elif features is not None:
         config["data"]["features"] = str(features)
         config["data"]["format"] = "single_task_feature_label"
-    if labels is not None:
+    if labels is not None and not is_multitask:
         config["data"]["labels"] = str(labels)
         if features is not None or "format" not in config["data"]:
             config["data"]["format"] = "single_task_feature_label"
@@ -345,9 +368,9 @@ def run_from_config(config: dict) -> dict:
     if objective == "multitask_regression":
         if tuning_config.get("enabled", False):
             raise ValueError("Tuning is not supported for multitask_regression.")
-        from gs_train.data import load_multitask_gxe_data_bundle
+        from gs_train.readers import read_data_bundle
 
-        data = load_multitask_gxe_data_bundle(data_paths)
+        data = read_data_bundle(data_paths)
         trainer = trainer_factory(output_dir, seed, params)
         metrics = trainer.fit(data)
 
@@ -364,20 +387,13 @@ def run_from_config(config: dict) -> dict:
             "trait_count": int(len(data.train.traits)),
             "traits": data.train.traits,
             "data_filtering": {
-                "train": {
-                    "original_genotype_samples": int(data.train.original_genotype_sample_count),
-                    "matched_genotype_samples": int(data.train.matched_genotype_sample_count),
-                    "filtered_genotype_samples": int(data.train.filtered_genotype_sample_count),
-                    "final_rows_after_environment_expand": int(len(data.train.samples)),
-                },
-                "test": {
-                    "original_genotype_samples": int(data.test.original_genotype_sample_count),
-                    "matched_genotype_samples": int(data.test.matched_genotype_sample_count),
-                    "filtered_genotype_samples": int(data.test.filtered_genotype_sample_count),
-                    "final_rows_after_environment_expand": int(len(data.test.samples)),
-                },
+                "train": _multitask_filtering_summary(data.train),
+                "test": _multitask_filtering_summary(data.test),
             },
         }
+        if data.valid is not None:
+            summary["valid_size"] = int(len(data.valid.samples))
+            summary["data_filtering"]["valid"] = _multitask_filtering_summary(data.valid)
         with open(output_dir / "run_summary.json", "w", encoding="utf-8") as fp:
             json.dump(summary, fp, indent=2, ensure_ascii=False)
         return summary

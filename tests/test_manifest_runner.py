@@ -165,3 +165,52 @@ def test_run_manifest_from_config_manifest_paths_override_base_data_keys(monkeyp
     assert calls[0]["data"]["format"] == "single_task_feature_label"
     assert calls[0]["data"]["features"] == "features.csv"
     assert calls[0]["data"]["labels"] == "labels.csv"
+
+
+def test_run_manifest_from_config_maps_multitask_rows(monkeypatch, tmp_path: Path) -> None:
+    manifest_path = tmp_path / "task_manifest.csv"
+    pd.DataFrame(
+        [
+            {
+                "task_id": "gxe_a",
+                "model": "gxe_cross_attention",
+                "heldout_cv_fold": 1,
+                "genotype_path": "features/gxe.csv",
+                "phenotype_table": "phenotypes/multitask.csv",
+                "random_seed": 303,
+            }
+        ]
+    ).to_csv(manifest_path, index=False)
+    calls = []
+
+    def fake_run_from_config(config: dict) -> dict:
+        calls.append(config)
+        return {"metrics": {}}
+
+    monkeypatch.setattr("gs_train.runners.run_from_config", fake_run_from_config)
+
+    run_manifest_from_config(
+        base_config={
+            "task": {"type": "dl", "model": "gxe_cross_attention", "objective": "multitask_regression"},
+            "data": {
+                "format": "multitask_gxe_prebuilt",
+                "genotype_features": "base_genotype.csv",
+                "phenotype_table": "base_multitask.csv",
+                "splits": "splits.csv",
+                "traits": ["ETN", "SPY"],
+                "environment_columns": ["loc_A"],
+            },
+            "output": {"dir": str(tmp_path / "base")},
+        },
+        manifest_path=manifest_path,
+        output_dir=tmp_path / "batch",
+    )
+
+    assert calls[0]["task"]["type"] == "dl"
+    assert calls[0]["task"]["model"] == "gxe_cross_attention"
+    assert calls[0]["task"]["objective"] == "multitask_regression"
+    assert calls[0]["data"]["format"] == "multitask_gxe_prebuilt"
+    assert calls[0]["data"]["genotype_features"] == "features/gxe.csv"
+    assert calls[0]["data"]["phenotype_table"] == "phenotypes/multitask.csv"
+    assert calls[0]["data"]["heldout_cv_fold"] == 1
+    assert calls[0]["runtime"]["seed"] == 303

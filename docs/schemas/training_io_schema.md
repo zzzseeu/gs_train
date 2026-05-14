@@ -129,6 +129,65 @@ Rules:
 - `valid` is optional.
 - Runner summaries must record `valid_size` and `data_filtering.valid` when `valid` exists.
 
+## Multitask GxE Prebuilt Input
+
+`gs-train` supports prebuilt multi-task GxE tables through:
+
+```yaml
+task:
+  type: dl
+  model: gxe_cross_attention
+  objective: multitask_regression
+
+data:
+  format: multitask_gxe_prebuilt
+  genotype_features: path/to/genotype.csv
+  phenotype_table: path/to/multitask_phenotype.csv
+  splits: path/to/sample_splits.csv
+  heldout_cv_fold: 1
+  validation:
+    method: random
+    fraction: 0.2
+    seed: 42
+  traits: ["ETN", "SPY"]
+  environment_columns: ["loc_A", "loc_B"]
+  mask_prefix: "mask_"
+```
+
+Genotype feature table:
+
+```text
+sample,<numeric genotype feature columns>
+```
+
+Phenotype/context table:
+
+```text
+sample,environment_signature,<environment columns>,<trait columns>,mask_<trait columns>
+```
+
+Example:
+
+```text
+sample,environment_signature,loc_A,loc_B,ETN,SPY,mask_ETN,mask_SPY
+s1,A,1,0,97.2,0.0,1,0
+s1,B,0,1,91.5,83.0,1,1
+```
+
+Rules:
+
+- Project or experiment scripts construct the multi-task phenotype table before calling `gs-train`.
+- `gs-train` does not pivot per-trait phenotype files or infer project-specific environment encodings.
+- `sample` is cast to string.
+- Genotype feature columns and environment columns must be numeric or coercible to numeric.
+- Genotype feature tables must have unique sample IDs.
+- Phenotype tables may contain repeated sample IDs when one genotype sample has multiple environment rows.
+- Trait values and mask values are numeric; missing values are filled with `0.0` after numeric coercion.
+- Rows with all trait masks equal to zero are removed.
+- If `environment_signature` is absent, the reader creates it from the configured `environment_columns`.
+- `splits`, `heldout_cv_fold`, and `validation` use the same split semantics as single-task readers.
+- The reader returns `MultitaskGXEDataBundle(train, valid, test)`.
+
 ## Task Manifest
 
 `task_manifest` is optional. It is intended for batch/HPC task execution and experiment indexing, not for single-run debugging.
@@ -150,6 +209,8 @@ Rules:
 - A manifest row should map to one independent training task.
 - A manifest runner should merge a default YAML config with row-level overrides.
 - Manifest aggregation must not retrain models.
+- For single-task configs, manifest `genotype_path` or `features` maps to `data.features`, and `label_path` maps to `data.labels`.
+- For `multitask_gxe_prebuilt`, manifest `genotype_path` or `features` maps to `data.genotype_features`, and `phenotype_table`, `phenotype_path`, or `multitask_table` maps to `data.phenotype_table`.
 
 CLI batch execution:
 

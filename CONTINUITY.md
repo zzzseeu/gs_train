@@ -6,7 +6,7 @@
 
 当前已确认的问题是：包内 `gs_train.data` 同时承担了数据读取、schema 校验、样本对齐、label 合并、GxE 多任务 phenotype 构造、环境 one-hot 解析等职责；而实际科研项目如 `rice2k_shujun` 已经在项目层生成训练就绪的 label、genotype matrix、split 和 task manifest。这导致项目层数据构建与包内 data 模块职责重复。
 
-推荐方向：将数据集生成构造从 `gs-train` 中解耦。`gs-train` 保留统一数据读取接口、数据容器、schema 校验、训练入口、模型实现、评估和报告；项目或实验目录负责从原始 VCF/表型/QC/特征选择结果构建训练就绪数据。当前单任务 YAML 已收敛为一套 `single_task_feature_label` 配置，manifest runner 已支持批量任务。
+推荐方向：将数据集生成构造从 `gs-train` 中解耦。`gs-train` 保留统一数据读取接口、数据容器、schema 校验、训练入口、模型实现、评估和报告；项目或实验目录负责从原始 VCF/表型/QC/特征选择结果构建训练就绪数据。当前单任务 YAML 已收敛为 `single_task_feature_label`，多任务 GxE 读取接口已收敛为 `multitask_gxe_prebuilt`，manifest runner 已支持批量任务。
 
 ## Latest Completed Tasks
 
@@ -88,6 +88,15 @@
   - 新增 `docs/schemas/model_validation_usage.md`
   - 当前 LightGBM/MLP/GxE/rrBLUP 主要使用 trainer-internal CV on `data.train`；`DataBundle.valid` 已进入 runner summary，但多数 trainer 尚未消费。
   - 目标行为：LightGBM/MLP/GxE 使用 `valid` 做最终 early stopping/checkpointing；rrBLUP/GBLUP 仅用于可选比较/报告；Ridge/ElasticNet 用于 alpha/l1-ratio 选择。
+- 在隔离 worktree 中实现 prebuilt multi-task GxE reader 与 runner 接线：
+  - branch: `feature/multitask-prebuilt`
+  - worktree: `/share/org/YZWL/yzbsl_zhangchao/xinzhou/gs_train/.worktrees/multitask-prebuilt`
+  - 新增 `data.format=multitask_gxe_prebuilt`
+  - 多任务 YAML 统一为 `genotype_features + phenotype_table + splits + heldout_cv_fold + traits + environment_columns`
+  - 多任务 phenotype 表允许同一样本多环境行，schema 为 `sample,environment_signature,<environment columns>,<trait columns>,mask_<trait columns>`
+  - 多任务 reader 使用与单任务一致的 `sample,split_group,cv_fold` 和 `validation.method=random/cv_fold` 语义。
+  - `run_from_config` 的 `objective=multitask_regression` 路径改为通过 `read_data_bundle(config["data"])`，不再直接调用旧 `load_multitask_gxe_data_bundle`。
+  - manifest runner 对多任务行支持 `genotype_path/features -> data.genotype_features` 和 `phenotype_table/phenotype_path/multitask_table -> data.phenotype_table`。
 - 确认 `rice2k_shujun` 当前 label 文件格式：
 
 ```text
@@ -130,6 +139,7 @@ queue,cpus,memory_gb_limit,gpu_count,resource_reason,random_seed,status
 - 已实现统一 reader dispatcher：
   - 当前单任务 YAML 只保留 `single_task_feature_label`
   - 缺省 `data.format` 且存在 `features/labels/splits` 时自动推断为 `single_task_feature_label`
+  - 缺省 `data.format` 且存在 `genotype_features/phenotype_table/splits/traits/environment_columns` 时自动推断为 `multitask_gxe_prebuilt`
   - 未知 `data.format` 抛出清晰 `ValueError`
   - runner/tune 通过 config-based reader 进入数据加载层。
 - 已实现 `single_task_feature_label` split-aware 数据读取：
@@ -156,7 +166,7 @@ queue,cpus,memory_gb_limit,gpu_count,resource_reason,random_seed,status
   - MLP/GxE：内部 GroupKFold on `data.train` 用于 early stopping/best_epoch；最终评估在 `data.test`。
   - rrBLUP：内部 GroupKFold on `data.train` 用于稳定性和方差/惩罚参数报告；最终评估在 `data.test`。
   - `DataBundle.valid` 当前可记录但尚未被上述 trainer 统一消费。
-- 新增推荐接口：
+- 已实现推荐接口：
   - 单任务 tabular reader：读取 `features + labels` 或已合并的 supervised table
   - 多任务 GxE reader：读取项目层预构建的 genotype table、environment table、trait matrix、mask matrix
   - task manifest runner：按 task manifest 中的一行或一组行训练，便于 HPC 并行。
@@ -168,7 +178,7 @@ queue,cpus,memory_gb_limit,gpu_count,resource_reason,random_seed,status
   - `cv_summary.csv` 使用 `metric,mean,std`。
   - `test_predictions.csv` 使用 `observed` 和 `predicted`。
   - 批量聚合推荐 `metrics_long.csv`，字段包括 `phase,comparison_name,evaluation_set,trait,location,label_method,feature_set,model,heldout_cv_fold,metric,value`。
-- `gs_train.data.load_multitask_gxe_data_bundle` 中从多个 phenotype 文件构造 multitask wide frame 的逻辑应迁出 `gs-train`，放在项目层脚本中。
+- `gs_train.data.load_multitask_gxe_data_bundle` 仍保留为旧内部 helper；主 runner 已改用 `readers.py` 的 `multitask_gxe_prebuilt`，后续可在项目层脚本替代旧的包内 phenotype pivoting。
 
 ## Current Best Results
 
@@ -192,7 +202,7 @@ queue,cpus,memory_gb_limit,gpu_count,resource_reason,random_seed,status
 
 ## Active Problems
 
-- `gs_train.data` 目前职责过重，混合了通用读取接口和 rice-like 项目构造逻辑。
+- `gs_train.data` 仍包含旧多任务 phenotype 构造 helper，后续需要标记弃用或迁出项目层。
 - `gs_train.interfaces.BaseTrainer.fit` 类型依赖 `DataBundle`，未来需要允许 single-task bundle 与 multitask bundle 的清晰协议。
 - `DataBundle.valid` 已能从 reader 进入 runner summary，但 LightGBM、MLP、rrBLUP 等 trainer 尚未形成统一 validation 消费策略。
 - metrics schema 已有文档基础版，但代码层还没有统一的 metrics/prediction writer 或 schema validator。
@@ -213,17 +223,18 @@ queue,cpus,memory_gb_limit,gpu_count,resource_reason,random_seed,status
 
 ## Next Steps
 
-1. 实现 metrics/prediction schema helper：
+1. 完成当前 `feature/multitask-prebuilt` 的全量测试、编译检查、合并主线和清理 worktree。
+2. 实现 metrics/prediction schema helper：
    - 统一 `metrics.json`、`cv_fold_metrics.csv`、`cv_summary.csv`、`test_predictions.csv` 的写出规则。
    - 将 `NaN` / `Infinity` 统一清洗为 JSON `null`。
    - 为 `metrics_long.csv` 聚合预留标准字段。
-2. 实现项目级或 package-level `metrics_long.csv` 聚合器，用于读取 manifest batch outputs 并汇总所有 task metrics。
-3. 分阶段让 trainer 消费 `DataBundle.valid`：
+3. 实现项目级或 package-level `metrics_long.csv` 聚合器，用于读取 manifest batch outputs 并汇总所有 task metrics。
+4. 分阶段让 trainer 消费 `DataBundle.valid`：
    - 先 LightGBM regression/classification。
    - 再 MLP/GxE final validation loader。
    - rrBLUP/GBLUP/Ridge/ElasticNet 保持 fit/eval 分离，按需输出 `valid_<metric>`。
-4. 继续迁出或标记弃用包内项目特异构造逻辑，保留通用 reader、schema 校验和 `DataBundle`。
-5. 为 reader、manifest runner 和 metrics schema 添加更多小型单元测试。
+5. 继续迁出或标记弃用包内项目特异构造逻辑，保留通用 reader、schema 校验和 `DataBundle` / `MultitaskGXEDataBundle`。
+6. 为 reader、manifest runner 和 metrics schema 添加更多小型单元测试。
 
 ## Important File Paths
 

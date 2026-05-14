@@ -55,7 +55,7 @@ Current behavior by model:
 | `lightgbm_binary` | Same as LightGBM classification: internal GroupKFold on `data.train` for early stopping and `best_iteration`; does not yet consume `DataBundle.valid`. | Evaluates once on `data.test`. |
 | `lightgbm_multiclass` | Same as LightGBM classification: internal GroupKFold on `data.train` for early stopping and `best_iteration`; does not yet consume `DataBundle.valid`. | Evaluates once on `data.test`. |
 | `mlp` | Uses trainer-internal GroupKFold on `data.train`; internal validation folds drive early stopping and `best_epoch`; final training currently uses `data.train` for `final_max_epochs` without `DataBundle.valid`. | Evaluates once on `data.test`. |
-| `gxe_cross_attention` | Uses trainer-internal GroupKFold on `data.train`; internal validation folds drive early stopping and `best_epoch`; final training currently uses `data.train` for `final_max_epochs`. | Evaluates once on `data.test`. |
+| `gxe_cross_attention` | `multitask_gxe_prebuilt` reader can supply `MultitaskGXEDataBundle.valid`, but the trainer still uses internal GroupKFold on `data.train`; internal validation folds drive early stopping and `best_epoch`; final training currently uses `data.train` for `final_max_epochs`. | Evaluates once on `data.test`. |
 | `rrblup` | Uses trainer-internal GroupKFold on `data.train` for stability metrics and ridge/variance summaries; does not need early stopping. | Evaluates once on `data.test`. |
 
 Planned or project-level model families:

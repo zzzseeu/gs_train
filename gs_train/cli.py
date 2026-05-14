@@ -15,10 +15,16 @@ def build_parser() -> argparse.ArgumentParser:
             YAML fields:
               task.type              ml | dl
               task.model             lightgbm | lightgbm_binary | lightgbm_multiclass | mlp | gxe_cross_attention
+              data.format            single_task_feature_label | multitask_gxe_prebuilt
               data.features          path to feature csv/parquet
               data.labels            path to label csv/parquet
+              data.genotype_features path to multitask genotype csv/parquet
+              data.phenotype_table   path to prebuilt multitask phenotype csv/parquet
               data.splits            path to sample split csv/parquet
               data.heldout_cv_fold   outer CV fold held out for evaluation
+              data.traits            multitask trait names
+              data.environment_columns
+                                     multitask environment feature columns
               model.params           model-specific parameters
               tuning.enabled         true | false
               tuning.param_grid      grid search space

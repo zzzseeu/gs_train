@@ -55,7 +55,7 @@ feature table + label table + sample split assignment
 -> trainer.fit(data)
 ```
 
-Current multitask GxE flow:
+Legacy multitask GxE flow:
 
 ```text
 genotype features + per-trait phenotype files
@@ -65,11 +65,11 @@ genotype features + per-trait phenotype files
 -> LightningGXECrossAttentionTrainer.fit(data)
 ```
 
-Problem:
+Problem addressed by the reader refactor:
 
 - Single-task reader is close to generic and should be retained.
-- Multitask reader includes project-level phenotype construction and should be migrated out of the package.
-- `runners.py` and `tune.py` call concrete `load_data_bundle(...)`, so adding reader types requires a reader dispatch layer.
+- Legacy multitask loader includes project-level phenotype construction and should be migrated out of the package.
+- `runners.py` and `tune.py` originally called concrete `load_data_bundle(...)`; reader dispatch now supports explicit data formats.
 
 ## Design Decision
 
@@ -220,7 +220,7 @@ Rules:
 
 - `gs-train` reads and validates the already constructed wide/masked multitask table.
 - `gs-train` does not pivot per-trait phenotype files.
-- `gs-train` does not define environment signatures from raw location columns.
+- `gs-train` can create `environment_signature` from configured numeric environment columns if it is absent, but project scripts should prefer writing it explicitly.
 
 ### 7. Metrics And Prediction Outputs
 
@@ -289,6 +289,7 @@ Supported format:
 
 ```text
 single_task_feature_label
+multitask_gxe_prebuilt
 ```
 
 ### Single-Task Reader
@@ -329,12 +330,14 @@ Expected config:
 ```yaml
 data:
   format: multitask_gxe_prebuilt
-  genotype_features:
-    train: path/to/train_genotype.csv
-    test: path/to/test_genotype.csv
-  phenotype_table:
-    train: path/to/train_multitask.csv
-    test: path/to/test_multitask.csv
+  genotype_features: path/to/genotype.csv
+  phenotype_table: path/to/multitask_phenotype.csv
+  splits: path/to/sample_splits.csv
+  heldout_cv_fold: 1
+  validation:
+    method: random
+    fraction: 0.2
+    seed: 42
   traits: ["ETN", "SPY", "TGW"]
   environment_columns: ["location_Beijing", "location_Hunan"]
   mask_prefix: "mask_"
