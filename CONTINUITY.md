@@ -55,6 +55,13 @@
   - validation 可用 `validation: {method: cv_fold, cv_fold: <fold>}` 从非 heldout 样本中指定验证折。
   - `manifest` 不是必需参数；manifest 仅用于批量/正式实验调度。
   - 当前验证：`python -m pytest -q` 通过 11 tests。
+- 在隔离 worktree 中实现主线 random validation：
+  - branch: `feature/random-validation-reader`
+  - worktree: `/share/org/YZWL/yzbsl_zhangchao/xinzhou/gs_train/.worktrees/random-validation-reader`
+  - `validation.method=random` 从 `cv_fold != heldout_cv_fold` 的 internal CV 样本中按 seed 抽取验证集。
+  - `validation.fraction` 必须在 `(0, 1)` 内，默认可由 config 提供。
+  - external test 样本不参与 random validation。
+  - 当前验证：`python -m pytest -q` 通过 13 tests。
 - 确认 `rice2k_shujun` 当前 label 文件格式：
 
 ```text
@@ -112,6 +119,12 @@ queue,cpus,memory_gb_limit,gpu_count,resource_reason,random_seed,status
   - 训练任务通过 `heldout_cv_fold` 决定当前 test/evaluation fold
   - `external_test` 样本不进入 internal CV train/valid/test 选择
   - `DataBundle` 支持可选 `valid`，但现有 trainer 暂未消费该字段。
+- 主线 validation 策略：
+  - 推荐 `validation.method=random`
+  - `test = cv_fold == heldout_cv_fold`
+  - `train_valid_pool = internal_cv 且 cv_fold != heldout_cv_fold`
+  - `valid` 从 `train_valid_pool` 中按 `fraction + seed` 随机抽取
+  - `train = train_valid_pool - valid`
 - 新增推荐接口：
   - 单任务 tabular reader：读取 `features + labels` 或已合并的 supervised table
   - 多任务 GxE reader：读取项目层预构建的 genotype table、environment table、trait matrix、mask matrix

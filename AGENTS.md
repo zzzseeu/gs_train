@@ -49,6 +49,15 @@ sample,split_group,cv_fold
 ```
 
 - Do not conflate sample fold assignment with task view. `cv_fold` is the sample's outer CV fold; `heldout_cv_fold` is the current task's evaluation fold.
+- Preferred validation strategy is random validation from the non-heldout internal CV pool:
+
+```text
+validation.method=random
+validation.fraction=<0<fraction<1>
+validation.seed=<integer>
+```
+
+- `validation.method=cv_fold` is an advanced explicit strategy, not the default recommendation.
 - `task_manifest` is optional and should only be required for batch/HPC task execution.
 
 - Data readers must:

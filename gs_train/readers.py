@@ -3,6 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import pandas as pd
 
 from gs_train.data import (
@@ -136,6 +137,20 @@ def _samples_for_cv_fold_assignment(
         if not valid_samples:
             raise ValueError(f"No valid samples selected for validation cv_fold {valid_fold!r}")
         train_samples = set(train_valid.loc[~train_valid["cv_fold"].eq(valid_fold), "sample"].astype(str))
+    elif validation_method == "random":
+        fraction = float(validation_config.get("fraction", 0.2))
+        if fraction <= 0.0 or fraction >= 1.0:
+            raise ValueError("validation.fraction must be greater than 0 and less than 1")
+        pool = sorted(train_valid["sample"].astype(str).tolist())
+        if len(pool) < 2:
+            raise ValueError("Random validation requires at least 2 train_valid samples")
+        valid_count = max(1, int(round(len(pool) * fraction)))
+        valid_count = min(valid_count, len(pool) - 1)
+        seed = int(validation_config.get("seed", 42))
+        rng = np.random.default_rng(seed)
+        valid_indices = set(rng.choice(len(pool), size=valid_count, replace=False).tolist())
+        valid_samples = {sample for idx, sample in enumerate(pool) if idx in valid_indices}
+        train_samples = {sample for idx, sample in enumerate(pool) if idx not in valid_indices}
     else:
         raise ValueError(f"Unsupported validation method: {validation_method}")
 

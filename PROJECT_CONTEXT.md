@@ -80,7 +80,8 @@ Rules:
 - `cv_fold` means the outer CV fold assigned to the sample.
 - `heldout_cv_fold` in a run config or task manifest means the current fold held out for CV evaluation.
 - `split_group=external_test` samples are fixed external test samples and must not enter internal CV train/valid/evaluation selection.
-- Validation is selected from non-heldout internal CV samples, for example by `validation.method=cv_fold`.
+- Recommended validation is selected randomly from non-heldout internal CV samples using `validation.method=random`, `validation.fraction`, and `validation.seed`.
+- `validation.method=cv_fold` is available only as an explicit advanced strategy; it is not the default recommendation because it can reduce train size too much.
 - `task_manifest` is optional. It is for batch/HPC execution and experiment indexing, not required for single-run YAML debugging.
 
 ## Environment Variable Design

@@ -242,3 +242,95 @@ def test_read_data_bundle_single_task_feature_label_rejects_missing_heldout_cv_f
         assert "No test samples selected for heldout_cv_fold" in str(exc)
     else:
         raise AssertionError("Expected missing heldout_cv_fold to raise ValueError")
+
+
+def test_read_data_bundle_single_task_feature_label_uses_random_validation(tmp_path: Path) -> None:
+    features = tmp_path / "features.csv"
+    labels = tmp_path / "labels.csv"
+    splits = tmp_path / "sample_folds.csv"
+    samples = [f"s{idx}" for idx in range(1, 11)]
+
+    write_csv(features, [{"sample": sample, "f1": float(idx)} for idx, sample in enumerate(samples, start=1)])
+    write_csv(labels, [{"sample": sample, "value": float(idx)} for idx, sample in enumerate(samples, start=1)])
+    write_csv(
+        splits,
+        [
+            {"sample": "s1", "split_group": "internal_cv", "cv_fold": 1},
+            {"sample": "s2", "split_group": "internal_cv", "cv_fold": 1},
+            {"sample": "s3", "split_group": "internal_cv", "cv_fold": 2},
+            {"sample": "s4", "split_group": "internal_cv", "cv_fold": 2},
+            {"sample": "s5", "split_group": "internal_cv", "cv_fold": 3},
+            {"sample": "s6", "split_group": "internal_cv", "cv_fold": 3},
+            {"sample": "s7", "split_group": "internal_cv", "cv_fold": 4},
+            {"sample": "s8", "split_group": "internal_cv", "cv_fold": 4},
+            {"sample": "s9", "split_group": "internal_cv", "cv_fold": 5},
+            {"sample": "s10", "split_group": "external_test", "cv_fold": ""},
+        ],
+    )
+
+    bundle = read_data_bundle(
+        {
+            "format": "single_task_feature_label",
+            "features": features,
+            "labels": labels,
+            "splits": splits,
+            "heldout_cv_fold": 1,
+            "validation": {"method": "random", "fraction": 0.25, "seed": 20260514},
+        }
+    )
+
+    assert bundle.test.samples.tolist() == ["s1", "s2"]
+    assert bundle.valid is not None
+    assert len(bundle.valid.samples) == 2
+    assert len(bundle.train.samples) == 5
+    assert set(bundle.train.samples).isdisjoint(set(bundle.valid.samples))
+    assert set(bundle.train.samples).isdisjoint(set(bundle.test.samples))
+    assert set(bundle.valid.samples).isdisjoint(set(bundle.test.samples))
+    assert "s10" not in set(bundle.train.samples) | set(bundle.valid.samples) | set(bundle.test.samples)
+
+    repeated = read_data_bundle(
+        {
+            "format": "single_task_feature_label",
+            "features": features,
+            "labels": labels,
+            "splits": splits,
+            "heldout_cv_fold": 1,
+            "validation": {"method": "random", "fraction": 0.25, "seed": 20260514},
+        }
+    )
+    assert repeated.valid is not None
+    assert repeated.valid.samples.tolist() == bundle.valid.samples.tolist()
+
+
+def test_read_data_bundle_single_task_feature_label_rejects_invalid_random_validation_fraction(
+    tmp_path: Path,
+) -> None:
+    features = tmp_path / "features.csv"
+    labels = tmp_path / "labels.csv"
+    splits = tmp_path / "sample_folds.csv"
+
+    write_csv(features, [{"sample": "s1", "f1": 1.0}, {"sample": "s2", "f1": 2.0}])
+    write_csv(labels, [{"sample": "s1", "value": 1.0}, {"sample": "s2", "value": 2.0}])
+    write_csv(
+        splits,
+        [
+            {"sample": "s1", "split_group": "internal_cv", "cv_fold": 1},
+            {"sample": "s2", "split_group": "internal_cv", "cv_fold": 2},
+        ],
+    )
+
+    try:
+        read_data_bundle(
+            {
+                "format": "single_task_feature_label",
+                "features": features,
+                "labels": labels,
+                "splits": splits,
+                "heldout_cv_fold": 1,
+                "validation": {"method": "random", "fraction": 1.0, "seed": 1},
+            }
+        )
+    except ValueError as exc:
+        assert "validation.fraction must be greater than 0 and less than 1" in str(exc)
+    else:
+        raise AssertionError("Expected invalid validation fraction to raise ValueError")
