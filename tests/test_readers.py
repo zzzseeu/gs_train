@@ -159,3 +159,86 @@ def test_read_data_bundle_single_task_feature_label_rejects_empty_fold(tmp_path:
         assert "No train samples selected" in str(exc)
     else:
         raise AssertionError("Expected empty fold selection to raise ValueError")
+
+
+def test_read_data_bundle_single_task_feature_label_uses_cv_fold_assignment(tmp_path: Path) -> None:
+    features = tmp_path / "features.csv"
+    labels = tmp_path / "labels.csv"
+    splits = tmp_path / "sample_folds.csv"
+
+    write_csv(
+        features,
+        [
+            {"sample": "s1", "f1": 1.0},
+            {"sample": "s2", "f1": 2.0},
+            {"sample": "s3", "f1": 3.0},
+            {"sample": "s4", "f1": 4.0},
+            {"sample": "s5", "f1": 5.0},
+            {"sample": "s6", "f1": 6.0},
+        ],
+    )
+    write_csv(
+        labels,
+        [
+            {"sample": "s1", "value": 10.0, "location_Hunan": 1, "location_Beijing": 0},
+            {"sample": "s2", "value": 20.0, "location_Hunan": 0, "location_Beijing": 1},
+            {"sample": "s3", "value": 30.0, "location_Hunan": 1, "location_Beijing": 0},
+            {"sample": "s4", "value": 40.0, "location_Hunan": 0, "location_Beijing": 1},
+            {"sample": "s5", "value": 50.0, "location_Hunan": 1, "location_Beijing": 0},
+            {"sample": "s6", "value": 60.0, "location_Hunan": 0, "location_Beijing": 1},
+        ],
+    )
+    write_csv(
+        splits,
+        [
+            {"sample": "s1", "split_group": "internal_cv", "cv_fold": 1},
+            {"sample": "s2", "split_group": "internal_cv", "cv_fold": 2},
+            {"sample": "s3", "split_group": "internal_cv", "cv_fold": 3},
+            {"sample": "s4", "split_group": "internal_cv", "cv_fold": 4},
+            {"sample": "s5", "split_group": "internal_cv", "cv_fold": 5},
+            {"sample": "s6", "split_group": "external_test", "cv_fold": ""},
+        ],
+    )
+
+    bundle = read_data_bundle(
+        {
+            "format": "single_task_feature_label",
+            "features": features,
+            "labels": labels,
+            "splits": splits,
+            "heldout_cv_fold": 1,
+            "validation": {"method": "cv_fold", "cv_fold": 2},
+        }
+    )
+
+    assert bundle.test.samples.tolist() == ["s1"]
+    assert bundle.valid is not None
+    assert bundle.valid.samples.tolist() == ["s2"]
+    assert bundle.train.samples.tolist() == ["s3", "s4", "s5"]
+    assert "s6" not in bundle.train.samples
+    assert bundle.train.feature_names == ["location_Hunan", "location_Beijing", "f1"]
+
+
+def test_read_data_bundle_single_task_feature_label_rejects_missing_heldout_cv_fold(tmp_path: Path) -> None:
+    features = tmp_path / "features.csv"
+    labels = tmp_path / "labels.csv"
+    splits = tmp_path / "sample_folds.csv"
+
+    write_csv(features, [{"sample": "s1", "f1": 1.0}])
+    write_csv(labels, [{"sample": "s1", "value": 10.0}])
+    write_csv(splits, [{"sample": "s1", "split_group": "internal_cv", "cv_fold": 1}])
+
+    try:
+        read_data_bundle(
+            {
+                "format": "single_task_feature_label",
+                "features": features,
+                "labels": labels,
+                "splits": splits,
+                "heldout_cv_fold": 9,
+            }
+        )
+    except ValueError as exc:
+        assert "No test samples selected for heldout_cv_fold" in str(exc)
+    else:
+        raise AssertionError("Expected missing heldout_cv_fold to raise ValueError")

@@ -42,6 +42,15 @@ sample,value,<numeric feature columns>
 task_id,trait,label_method,feature_set,model,fold,label_path,genotype_path,output_dir,random_seed
 ```
 
+- Preferred internal CV split assignment schema:
+
+```text
+sample,split_group,cv_fold
+```
+
+- Do not conflate sample fold assignment with task view. `cv_fold` is the sample's outer CV fold; `heldout_cv_fold` is the current task's evaluation fold.
+- `task_manifest` is optional and should only be required for batch/HPC task execution.
+
 - Data readers must:
   - cast `sample` to string
   - reject duplicate sample IDs in feature tables unless the schema explicitly allows repeated rows

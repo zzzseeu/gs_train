@@ -69,6 +69,20 @@ plus:
 sample,<genotype feature columns>
 ```
 
+Recommended sample split assignment table:
+
+```text
+sample,split_group,cv_fold
+```
+
+Rules:
+
+- `cv_fold` means the outer CV fold assigned to the sample.
+- `heldout_cv_fold` in a run config or task manifest means the current fold held out for CV evaluation.
+- `split_group=external_test` samples are fixed external test samples and must not enter internal CV train/valid/evaluation selection.
+- Validation is selected from non-heldout internal CV samples, for example by `validation.method=cv_fold`.
+- `task_manifest` is optional. It is for batch/HPC execution and experiment indexing, not required for single-run YAML debugging.
+
 ## Environment Variable Design
 
 No package-specific environment variable is currently required.

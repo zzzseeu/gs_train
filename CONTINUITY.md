@@ -46,6 +46,15 @@
   - 按 `sample` 从 split 表选择 fold 内 train/test 样本，再与 label 和 feature 表对齐。
   - 新增公开 helper `build_dataset_from_frames(...)`，避免 reader 依赖私有 `_build_dataset_from_frames(...)`。
   - 当前验证：`python -m pytest -q` 通过 9 tests。
+- 在隔离 worktree 中修正正式 CV fold 语义：
+  - branch: `feature/cv-fold-reader`
+  - worktree: `/share/org/YZWL/yzbsl_zhangchao/xinzhou/gs_train/.worktrees/cv-fold-reader`
+  - 推荐 split 表语义改为 `sample,split_group,cv_fold`
+  - `cv_fold` 表示样本所属外层 CV 折，不再表示任务编号。
+  - `heldout_cv_fold` 表示当前训练任务留作 CV evaluation 的折。
+  - validation 可用 `validation: {method: cv_fold, cv_fold: <fold>}` 从非 heldout 样本中指定验证折。
+  - `manifest` 不是必需参数；manifest 仅用于批量/正式实验调度。
+  - 当前验证：`python -m pytest -q` 通过 11 tests。
 - 确认 `rice2k_shujun` 当前 label 文件格式：
 
 ```text
@@ -98,6 +107,11 @@ queue,cpus,memory_gb_limit,gpu_count,resource_reason,random_seed,status
   - 旧三路径模式仍可用：`train_features/test_features/labels`
   - 新增 fold 模式：`features/labels/splits/fold`
   - location one-hot 等 label context columns 会保留并并入训练特征。
+- 已修正推荐数据划分语义：
+  - Step01 应输出样本所属折：`sample,split_group,cv_fold`
+  - 训练任务通过 `heldout_cv_fold` 决定当前 test/evaluation fold
+  - `external_test` 样本不进入 internal CV train/valid/test 选择
+  - `DataBundle` 支持可选 `valid`，但现有 trainer 暂未消费该字段。
 - 新增推荐接口：
   - 单任务 tabular reader：读取 `features + labels` 或已合并的 supervised table
   - 多任务 GxE reader：读取项目层预构建的 genotype table、environment table、trait matrix、mask matrix

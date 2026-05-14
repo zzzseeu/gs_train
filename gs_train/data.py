@@ -46,6 +46,7 @@ class TabularDataset:
 class DataBundle:
     train: TabularDataset
     test: TabularDataset
+    valid: TabularDataset | None = None
 
 
 @dataclass
