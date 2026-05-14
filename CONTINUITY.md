@@ -2,11 +2,11 @@
 
 ## Current Stage
 
-`gs-train` 当前处于训练框架稳定化与数据边界重构设计阶段。
+`gs-train` 当前处于训练框架稳定化与数据边界重构实现阶段。
 
 当前已确认的问题是：包内 `gs_train.data` 同时承担了数据读取、schema 校验、样本对齐、label 合并、GxE 多任务 phenotype 构造、环境 one-hot 解析等职责；而实际科研项目如 `rice2k_shujun` 已经在项目层生成训练就绪的 label、genotype matrix、split 和 task manifest。这导致项目层数据构建与包内 data 模块职责重复。
 
-推荐方向：将数据集生成构造从 `gs-train` 中解耦。`gs-train` 保留统一数据读取接口、数据容器、schema 校验、训练入口、模型实现、评估和报告；项目或实验目录负责从原始 VCF/表型/QC/特征选择结果构建训练就绪数据。
+推荐方向：将数据集生成构造从 `gs-train` 中解耦。`gs-train` 保留统一数据读取接口、数据容器、schema 校验、训练入口、模型实现、评估和报告；项目或实验目录负责从原始 VCF/表型/QC/特征选择结果构建训练就绪数据。当前主线正在把 `DataBundle.valid` 从 reader 贯通到 runner summary，后续再决定各模型如何消费 validation set。
 
 ## Latest Completed Tasks
 
@@ -62,6 +62,12 @@
   - `validation.fraction` 必须在 `(0, 1)` 内，默认可由 config 提供。
   - external test 样本不参与 random validation。
   - 当前验证：`python -m pytest -q` 通过 13 tests。
+- 在隔离 worktree 中实现 runner 对可选 validation set 的基础接线：
+  - branch: `feature/valid-runner-summary`
+  - worktree: `/share/org/YZWL/yzbsl_zhangchao/xinzhou/gs_train/.worktrees/valid-runner-summary`
+  - `run_from_config` 将 reader 返回的完整 `DataBundle` 传给 trainer。
+  - 若 `DataBundle.valid` 存在，`run_summary.json` 记录 `valid_size` 与 `data_filtering.valid`。
+  - 当前验证：`python -m pytest -q` 通过 13 tests；`python -m py_compile gs_train/*.py gs_train/models/*.py gs_train/reporting/*.py` 通过。
 - 确认 `rice2k_shujun` 当前 label 文件格式：
 
 ```text
@@ -118,13 +124,18 @@ queue,cpus,memory_gb_limit,gpu_count,resource_reason,random_seed,status
   - Step01 应输出样本所属折：`sample,split_group,cv_fold`
   - 训练任务通过 `heldout_cv_fold` 决定当前 test/evaluation fold
   - `external_test` 样本不进入 internal CV train/valid/test 选择
-  - `DataBundle` 支持可选 `valid`，但现有 trainer 暂未消费该字段。
+  - `DataBundle` 支持可选 `valid`，runner summary 已记录 validation set 规模和过滤统计。
+  - 现有 trainer 暂未统一消费 `valid`；后续需按模型族明确用途。
 - 主线 validation 策略：
   - 推荐 `validation.method=random`
   - `test = cv_fold == heldout_cv_fold`
   - `train_valid_pool = internal_cv 且 cv_fold != heldout_cv_fold`
   - `valid` 从 `train_valid_pool` 中按 `fraction + seed` 随机抽取
   - `train = train_valid_pool - valid`
+- 统一数据划分适用于所有模型族：
+  - LightGBM/MLP 可用 validation set 做 early stopping 或调参监控。
+  - rrBLUP/GBLUP/Ridge/ElasticNet 可使用相同 train/valid/test 结构做 `cv_eval`、模型选择和最终评估。
+  - 外部测试集始终与训练、验证、内部 CV evaluation 隔离。
 - 新增推荐接口：
   - 单任务 tabular reader：读取 `features + labels` 或已合并的 supervised table
   - 多任务 GxE reader：读取项目层预构建的 genotype table、environment table、trait matrix、mask matrix
@@ -142,8 +153,8 @@ queue,cpus,memory_gb_limit,gpu_count,resource_reason,random_seed,status
   - Reporting：Jinja2 HTML / WeasyPrint PDF
 - `rice2k_shujun` 当前 GS v01 项目数据状态：
   - fixed external test：25 samples
-  - internal CV：1,975 samples, 5 folds
   - VCF 与 split 交集：1,982 samples
+  - internal modeling samples：1,957 samples, 5 folds
   - LD-pruned feature set：97,448 SNPs
   - GWAS-QTL feature set：14,856 SNPs
   - strict intersection：29 SNPs
@@ -155,7 +166,7 @@ queue,cpus,memory_gb_limit,gpu_count,resource_reason,random_seed,status
 
 - `gs_train.data` 目前职责过重，混合了通用读取接口和 rice-like 项目构造逻辑。
 - `gs_train.interfaces.BaseTrainer.fit` 类型依赖 `DataBundle`，未来需要允许 single-task bundle 与 multitask bundle 的清晰协议。
-- `gs_train.tune.run_grid_search` 直接调用 `load_data_bundle`，尚未抽象为 reader interface。
+- `DataBundle.valid` 已能从 reader 进入 runner summary，但 LightGBM、MLP、rrBLUP 等 trainer 尚未形成统一 validation 消费策略。
 - 当前 plotting 默认输出 PNG；科研项目规则倾向 PDF，需要在后续报告/图表规范中统一。
 - 当前 `pyproject.toml` optional dependency 写的是 `pyrrBLUP`，但项目规则确认 Python import 名为 `pyrrblup`，后续需要核对包名与 import 名。
 
@@ -172,26 +183,21 @@ queue,cpus,memory_gb_limit,gpu_count,resource_reason,random_seed,status
 
 ## Next Steps
 
-1. 设计 `gs-train` 数据接口重构 spec：
-   - 保留 legacy `load_data_bundle`
-   - 增加 `read_single_task_bundle(config)`
-   - 增加 `read_multitask_gxe_bundle(config)`
-   - 增加 task manifest 单任务执行接口
-2. 将数据构造职责明确迁入项目层：
-   - `rice2k_shujun/scripts/gs_experiments/` 继续负责 genotype、label、split、task manifest。
-   - `gs-train` 只读这些训练就绪产物。
-3. 在 `gs-train` 中新增稳定 schema 文档：
+1. 在 `gs-train` 中新增稳定 schema 文档：
    - single-task labels
    - genotype features
    - supervised table
    - multitask GxE table
    - task manifest
-4. 逐步重构代码：
-   - 抽出 `schemas` / `readers`
-   - runners 使用 reader registry
-   - tune 不直接依赖 `load_data_bundle`
-   - 多任务 phenotype 构造逻辑标记 deprecated 或迁出
-5. 为 reader 添加小型单元测试，使用最小 CSV fixture 覆盖样本对齐、重复 sample、特征列不一致、mask 校验。
+2. 增加 task manifest 批量执行入口：
+   - manifest 不是单次训练必需参数。
+   - manifest runner 负责把默认 YAML 与每行 task overrides 合并。
+   - 每行 task 可覆盖 `heldout_cv_fold`、模型、输入路径、输出路径、seed 和资源字段。
+3. 明确各模型对 validation set 的消费策略：
+   - LightGBM/MLP：用于 early stopping、调参监控或模型选择。
+   - rrBLUP/GBLUP/Ridge/ElasticNet：用于统一 `cv_eval` 和稳定性评估，最终 test fold 不参与调参。
+4. 继续迁出或标记弃用包内项目特异构造逻辑，保留通用 reader、schema 校验和 `DataBundle`。
+5. 为 reader 添加更多小型单元测试，覆盖样本对齐、重复 sample、特征列不一致、mask 校验。
 
 ## Important File Paths
 
@@ -230,7 +236,7 @@ results/gs_experiments/v01_blue_blup_snp_model_ablation/06_baseline_models/task_
 - Current shell context:
 
 ```text
-cwd: /share/org/YZWL/yzbsl_zhangchao/xinzhou/gs_train/gs_train
+cwd: /share/org/YZWL/yzbsl_zhangchao/xinzhou/gs_train
 timezone: Asia/Shanghai
 date: 2026-05-14
 ```

@@ -25,6 +25,7 @@ def test_run_from_config_uses_reader_dispatch(monkeypatch, tmp_path: Path) -> No
     calls = []
     data = DataBundle(
         train=make_dataset(["s1", "s2"], [1.0, 2.0]),
+        valid=make_dataset(["s4"], [4.0]),
         test=make_dataset(["s3"], [3.0]),
     )
 
@@ -71,4 +72,6 @@ def test_run_from_config_uses_reader_dispatch(monkeypatch, tmp_path: Path) -> No
     assert summary["model"] == "fake_model"
     assert summary["metrics"] == {"rmse": 0.0}
     assert summary["train_size"] == 2
+    assert summary["valid_size"] == 1
     assert summary["test_size"] == 1
+    assert summary["data_filtering"]["valid"]["final_rows_after_label_expand"] == 1

@@ -67,6 +67,7 @@ validation.seed=<integer>
   - fail clearly on missing required columns
   - record matched and filtered sample counts
   - preserve context columns needed for prediction export
+- Runner summaries must include validation-set counts and filtering statistics when a reader returns `DataBundle.valid`.
 
 ## Python Rules
 

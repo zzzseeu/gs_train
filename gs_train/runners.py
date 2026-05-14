@@ -134,6 +134,15 @@ def _generate_training_report(run_dir: Path, config_path: str | None, reporting_
     return html_path
 
 
+def _tabular_filtering_summary(dataset) -> dict:
+    return {
+        "original_feature_samples": int(dataset.original_feature_sample_count),
+        "matched_feature_samples": int(dataset.matched_feature_sample_count),
+        "filtered_feature_samples": int(dataset.filtered_feature_sample_count),
+        "final_rows_after_label_expand": int(len(dataset.samples)),
+    }
+
+
 def run_from_config(config: dict) -> dict:
     task_type = config["task"]["type"]
     model_name = config["task"]["model"]
@@ -225,20 +234,14 @@ def run_from_config(config: dict) -> dict:
         "test_size": int(len(data.test.samples)),
         "feature_dim": int(data.train.X.shape[1]),
         "data_filtering": {
-            "train": {
-                "original_feature_samples": int(data.train.original_feature_sample_count),
-                "matched_feature_samples": int(data.train.matched_feature_sample_count),
-                "filtered_feature_samples": int(data.train.filtered_feature_sample_count),
-                "final_rows_after_label_expand": int(len(data.train.samples)),
-            },
-            "test": {
-                "original_feature_samples": int(data.test.original_feature_sample_count),
-                "matched_feature_samples": int(data.test.matched_feature_sample_count),
-                "filtered_feature_samples": int(data.test.filtered_feature_sample_count),
-                "final_rows_after_label_expand": int(len(data.test.samples)),
-            },
+            "train": _tabular_filtering_summary(data.train),
+            "test": _tabular_filtering_summary(data.test),
         },
     }
+    if data.valid is not None:
+        summary["valid_size"] = int(len(data.valid.samples))
+        summary["data_filtering"]["valid"] = _tabular_filtering_summary(data.valid)
+
     with open(output_dir / "run_summary.json", "w", encoding="utf-8") as fp:
         json.dump(summary, fp, indent=2, ensure_ascii=False)
 

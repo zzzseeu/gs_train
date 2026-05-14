@@ -83,6 +83,7 @@ Rules:
 - Recommended validation is selected randomly from non-heldout internal CV samples using `validation.method=random`, `validation.fraction`, and `validation.seed`.
 - `validation.method=cv_fold` is available only as an explicit advanced strategy; it is not the default recommendation because it can reduce train size too much.
 - `task_manifest` is optional. It is for batch/HPC execution and experiment indexing, not required for single-run YAML debugging.
+- Reader outputs may include an optional `DataBundle.valid`. Runner summaries should record `valid_size` and `data_filtering.valid` when it is present.
 
 ## Environment Variable Design
 
@@ -185,6 +186,7 @@ reporting.*
 - Raw data processing belongs in project repositories.
 - Training-ready files should be immutable inputs to `gs-train` runs.
 - Every training run should record input paths, model name, parameters, random seed, sample counts, feature counts, and metrics.
+- Training summaries should distinguish train, validation, internal CV evaluation/test fold, and fixed external test when those sets exist.
 - Unknown-genotype external test sets must remain isolated from training, validation, feature selection, label selection, and tuning.
 - Task manifests should support independent HPC training jobs and a separate aggregation step.
 - Model outputs should be comparable across trait, label method, feature set, model, fold, and evaluation set.
