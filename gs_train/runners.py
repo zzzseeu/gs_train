@@ -194,13 +194,11 @@ def run_from_config(config: dict) -> dict:
         return summary
 
     if tuning_config.get("enabled", False):
-        from gs_train.tune import run_grid_search
+        from gs_train.tune import run_grid_search_from_config
 
-        summary = run_grid_search(
+        summary = run_grid_search_from_config(
             model_name=model_name,
-            train_feature_path=data_paths["train_features"],
-            test_feature_path=data_paths["test_features"],
-            label_path=data_paths["labels"],
+            data_config=data_paths,
             output_dir=output_dir,
             param_grid=param_grid,
             trainer_factory=trainer_factory,
@@ -212,13 +210,9 @@ def run_from_config(config: dict) -> dict:
         )
         params.update(summary["best_config"])
 
-    from gs_train.data import load_data_bundle
+    from gs_train.readers import read_data_bundle
 
-    data = load_data_bundle(
-        train_feature_path=data_paths["train_features"],
-        test_feature_path=data_paths["test_features"],
-        label_path=data_paths["labels"],
-    )
+    data = read_data_bundle(data_paths)
     trainer = trainer_factory(output_dir, seed, params)
     metrics = trainer.fit(data)
 

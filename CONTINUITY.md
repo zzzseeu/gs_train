@@ -25,6 +25,18 @@
   - repository root: `/share/org/YZWL/yzbsl_zhangchao/xinzhou/gs_train`
   - default branch: `main`
   - `.gitignore` 已排除 `build/`、`*.egg-info/`、`__pycache__/`、`.pytest_cache/` 等生成物。
+- 在隔离 worktree 中实现数据接口解耦第一阶段：
+  - branch: `feature/data-interface-decoupling`
+  - worktree: `/share/org/YZWL/yzbsl_zhangchao/xinzhou/gs_train/.worktrees/data-interface-decoupling`
+  - 新增 `gs_train/readers.py`
+  - `run_from_config` 单任务路径改为通过 `read_data_bundle(config["data"])`
+  - tuning 路径新增 `run_grid_search_from_config(data_config=...)`
+  - 旧 `run_grid_search(train_feature_path, test_feature_path, label_path, ...)` 保持兼容。
+- 新增测试：
+  - `tests/test_readers.py`
+  - `tests/test_runners_reader_dispatch.py`
+  - `tests/test_tune_reader_dispatch.py`
+  - 当前验证：`python -m pytest -q` 通过 7 tests。
 - 确认 `rice2k_shujun` 当前 label 文件格式：
 
 ```text
@@ -69,6 +81,10 @@ queue,cpus,memory_gb_limit,gpu_count,resource_reason,random_seed,status
   - 当前 `data.test_features`
   - 当前 `data.labels`
   - 当前 `load_data_bundle(...)`
+- 已实现兼容 reader dispatcher：
+  - 缺省 `data.format` 且存在 `train_features/test_features/labels` 时自动推断为 `legacy_feature_label`
+  - 未知 `data.format` 抛出清晰 `ValueError`
+  - runner/tune 通过 config-based reader 进入数据加载层。
 - 新增推荐接口：
   - 单任务 tabular reader：读取 `features + labels` 或已合并的 supervised table
   - 多任务 GxE reader：读取项目层预构建的 genotype table、environment table、trait matrix、mask matrix

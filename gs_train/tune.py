@@ -3,8 +3,6 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from gs_train.data import load_data_bundle
-
 
 def _train_tune_trial(
     config: dict,
@@ -51,11 +49,9 @@ def _train_tune_trial(
     tune.report(metrics)
 
 
-def run_grid_search(
+def _run_grid_search_with_data(
     model_name: str,
-    train_feature_path: str,
-    test_feature_path: str,
-    label_path: str,
+    data,
     output_dir: str | Path,
     param_grid: dict,
     trainer_factory,
@@ -74,12 +70,6 @@ def run_grid_search(
 
     output_dir = Path(output_dir).expanduser().resolve()
     output_dir.mkdir(parents=True, exist_ok=True)
-
-    data = load_data_bundle(
-        train_feature_path=train_feature_path,
-        test_feature_path=test_feature_path,
-        label_path=label_path,
-    )
 
     search_space = {key: tune.grid_search(values) for key, values in param_grid.items()}
     trainable = tune.with_parameters(
@@ -158,3 +148,65 @@ def run_grid_search(
 
     ray.shutdown()
     return summary
+
+
+def run_grid_search_from_config(
+    model_name: str,
+    data_config: dict,
+    output_dir: str | Path,
+    param_grid: dict,
+    trainer_factory,
+    random_state: int,
+    ray_num_cpus: int | None = None,
+    ray_num_gpus: int | None = None,
+    resources_per_trial: dict | None = None,
+    max_concurrent_trials: int | None = None,
+) -> dict:
+    from gs_train.readers import read_data_bundle
+
+    data = read_data_bundle(data_config)
+    return _run_grid_search_with_data(
+        model_name=model_name,
+        data=data,
+        output_dir=output_dir,
+        param_grid=param_grid,
+        trainer_factory=trainer_factory,
+        random_state=random_state,
+        ray_num_cpus=ray_num_cpus,
+        ray_num_gpus=ray_num_gpus,
+        resources_per_trial=resources_per_trial,
+        max_concurrent_trials=max_concurrent_trials,
+    )
+
+
+def run_grid_search(
+    model_name: str,
+    train_feature_path: str,
+    test_feature_path: str,
+    label_path: str,
+    output_dir: str | Path,
+    param_grid: dict,
+    trainer_factory,
+    random_state: int,
+    ray_num_cpus: int | None = None,
+    ray_num_gpus: int | None = None,
+    resources_per_trial: dict | None = None,
+    max_concurrent_trials: int | None = None,
+) -> dict:
+    return run_grid_search_from_config(
+        model_name=model_name,
+        data_config={
+            "format": "legacy_feature_label",
+            "train_features": train_feature_path,
+            "test_features": test_feature_path,
+            "labels": label_path,
+        },
+        output_dir=output_dir,
+        param_grid=param_grid,
+        trainer_factory=trainer_factory,
+        random_state=random_state,
+        ray_num_cpus=ray_num_cpus,
+        ray_num_gpus=ray_num_gpus,
+        resources_per_trial=resources_per_trial,
+        max_concurrent_trials=max_concurrent_trials,
+    )
