@@ -13,6 +13,12 @@ except Exception:  # pragma: no cover
     LightGBMRegressorTrainer = None
 
 from .rrblup_model import RRBLUPRegressorTrainer
+from .classical_regression import (
+    ElasticNetRegressorTrainer,
+    GBLUPRegressorTrainer,
+    RandomForestRegressorTrainer,
+    RidgeRegressorTrainer,
+)
 
 try:
     from .mlp_lightning import LightningMLPTrainer
@@ -24,5 +30,9 @@ __all__ = [
     "LightGBMMulticlassClassifierTrainer",
     "LightGBMRegressorTrainer",
     "RRBLUPRegressorTrainer",
+    "GBLUPRegressorTrainer",
+    "RidgeRegressorTrainer",
+    "ElasticNetRegressorTrainer",
+    "RandomForestRegressorTrainer",
     "LightningMLPTrainer",
 ]

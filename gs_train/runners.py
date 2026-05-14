@@ -31,6 +31,22 @@ DEFAULT_PARAM_GRID = {
         "bagging_fraction": [0.6, 0.8],
     },
     "rrblup": {},
+    "gblup": {
+        "standardize": [True],
+        "jitter": [1e-8],
+    },
+    "ridge": {
+        "alpha": [0.1, 1.0, 10.0, 100.0],
+    },
+    "elasticnet": {
+        "alpha": [0.01, 0.1, 1.0],
+        "l1_ratio": [0.1, 0.5, 0.9],
+    },
+    "random_forest": {
+        "n_estimators": [200, 500],
+        "max_features": ["sqrt", 0.5],
+        "min_samples_leaf": [1, 3],
+    },
     "mlp": {
         "hidden_dims": [[256, 128], [512, 256], [256, 128, 64]],
         "dropout": [0.1, 0.2],
@@ -42,7 +58,16 @@ DEFAULT_PARAM_GRID = {
 }
 
 
-ML_MODELS = {"lightgbm", "lightgbm_binary", "lightgbm_multiclass", "rrblup"}
+ML_MODELS = {
+    "lightgbm",
+    "lightgbm_binary",
+    "lightgbm_multiclass",
+    "rrblup",
+    "gblup",
+    "ridge",
+    "elasticnet",
+    "random_forest",
+}
 DL_MODELS = {"mlp", "gxe_cross_attention"}
 MANIFEST_FEATURE_COLUMNS = ("features", "feature_path", "genotype_path", "genotype_features")
 MANIFEST_LABEL_COLUMNS = ("labels", "label_path")
@@ -65,6 +90,38 @@ def ml_trainer_factory(model_name: str):
         from gs_train.models.rrblup_model import RRBLUPRegressorTrainer
 
         return lambda output_dir, seed, params: RRBLUPRegressorTrainer(
+            output_dir=output_dir,
+            random_state=seed,
+            params=params,
+        )
+    if model_name == "gblup":
+        from gs_train.models.classical_regression import GBLUPRegressorTrainer
+
+        return lambda output_dir, seed, params: GBLUPRegressorTrainer(
+            output_dir=output_dir,
+            random_state=seed,
+            params=params,
+        )
+    if model_name == "ridge":
+        from gs_train.models.classical_regression import RidgeRegressorTrainer
+
+        return lambda output_dir, seed, params: RidgeRegressorTrainer(
+            output_dir=output_dir,
+            random_state=seed,
+            params=params,
+        )
+    if model_name == "elasticnet":
+        from gs_train.models.classical_regression import ElasticNetRegressorTrainer
+
+        return lambda output_dir, seed, params: ElasticNetRegressorTrainer(
+            output_dir=output_dir,
+            random_state=seed,
+            params=params,
+        )
+    if model_name == "random_forest":
+        from gs_train.models.classical_regression import RandomForestRegressorTrainer
+
+        return lambda output_dir, seed, params: RandomForestRegressorTrainer(
             output_dir=output_dir,
             random_state=seed,
             params=params,

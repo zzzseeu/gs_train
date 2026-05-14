@@ -191,9 +191,37 @@ lightgbm
 lightgbm_binary
 lightgbm_multiclass
 rrblup
+gblup
+ridge
+elasticnet
+random_forest
 mlp
 gxe_cross_attention
 ```
+
+Classical single-task regression trainers share the package trainer interface:
+
+```text
+fit(data) -> metrics
+cross_validate(data)
+predict(X)
+evaluate(data)
+```
+
+They write the standard artifacts:
+
+```text
+model.joblib
+metrics.json
+test_predictions.csv
+cv_fold_metrics.csv
+cv_summary.csv
+cv_fold_predictions.csv
+feature_importance.csv
+model_manifest.json
+```
+
+`gblup` requires Python import `pyrrblup` and fixedly uses `pyrrblup.mixed_solve(y, K=...)` on a genomic relationship matrix. The reference environment for GBLUP training is `dl_train`, which has `pyrrblup` installed. Ridge, ElasticNet, and RandomForest use scikit-learn.
 
 - Stable task fields:
 

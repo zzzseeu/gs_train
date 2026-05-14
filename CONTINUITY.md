@@ -10,6 +10,15 @@
 
 ## Latest Completed Tasks
 
+- 新增经典单任务回归模型支持：
+  - `gblup` 使用 `pyrrblup.mixed_solve(y, K=...)`，从训练 genotype 特征构造 genomic relationship matrix，并保留训练集标准化参数用于新样本预测。
+  - `ridge` 使用 `sklearn.linear_model.Ridge`。
+  - `elasticnet` 使用 `sklearn.linear_model.ElasticNet`。
+  - `random_forest` 使用 `sklearn.ensemble.RandomForestRegressor`。
+  - 新增共享 trainer：`gs_train/models/classical_regression.py`。
+  - 四个模型已接入 `ML_MODELS`、`DEFAULT_PARAM_GRID` 和 `ml_trainer_factory`，接口与现有 ML trainer 一致。
+  - 新增测试：`tests/test_classical_sklearn_models.py`。
+  - GBLUP 测试通过 fake `pyrrblup` 验证必须调用 `mixed_solve(y, K=...)`，不再因基础环境缺少真实 `pyrrblup` 而跳过。
 - 查看了 `gs_train.data`、`gs_train.runners`、`gs_train.interfaces`、`gs_train.tune` 和主要模型实现。
 - 查看了参考项目：
   - `/share/org/YZWL/yzbsl_zhangchao/xinzhou/project/rice2k_shujun`
@@ -171,7 +180,12 @@ queue,cpus,memory_gb_limit,gpu_count,resource_reason,random_seed,status
   - LightGBM regression/classification：内部 GroupKFold on `data.train` 用于 early stopping 和 best_iteration；最终评估在 `data.test`。
   - MLP/GxE：内部 GroupKFold on `data.train` 用于 early stopping/best_epoch；最终评估在 `data.test`。
   - rrBLUP：内部 GroupKFold on `data.train` 用于稳定性和方差/惩罚参数报告；最终评估在 `data.test`。
+  - GBLUP/Ridge/ElasticNet/RandomForest：内部 GroupKFold on `data.train` 用于稳定性指标，最终模型在全量 `data.train` 上拟合并评估 `data.test`。
   - `DataBundle.valid` 当前可记录但尚未被上述 trainer 统一消费。
+- GBLUP 实现决策：
+  - GBLUP 固定使用 Python import 名 `pyrrblup`；基础环境可注册模型但训练会要求安装依赖。
+  - `dl_train` 环境已确认包含 `pyrrblup 1.0.0`。
+  - 使用 `pyrrblup.mixed_solve(y, K=K_train)` 估计 `Vu/Ve/lambda`，预测新样本时用 marker 标准化后的 `K_new_train` 与训练残差双系数计算。
 - 已实现推荐接口：
   - 单任务 tabular reader：读取 `features + labels` 或已合并的 supervised table
   - 多任务 GxE reader：读取项目层预构建的 genotype table、environment table、trait matrix、mask matrix
@@ -191,7 +205,7 @@ queue,cpus,memory_gb_limit,gpu_count,resource_reason,random_seed,status
 - `gs-train` 当前已具备基础训练框架：
   - CLI：`gs-train = gs_train.cli:main`
   - 配置入口：YAML config + CLI overrides
-  - ML models：LightGBM regression/classification、rrBLUP
+  - ML models：LightGBM regression/classification、rrBLUP、GBLUP、Ridge、ElasticNet、RandomForest
   - DL models：Lightning MLP、GxE cross-attention
   - Tuning：Ray Tune grid search
   - Reporting：Jinja2 HTML / WeasyPrint PDF
@@ -210,12 +224,12 @@ queue,cpus,memory_gb_limit,gpu_count,resource_reason,random_seed,status
 
 - `gs_train.data` 仍包含旧多任务 phenotype 构造 helper，后续需要标记弃用或迁出项目层。
 - `gs_train.interfaces.BaseTrainer.fit` 类型依赖 `DataBundle`，未来需要允许 single-task bundle 与 multitask bundle 的清晰协议。
-- `DataBundle.valid` 已能从 reader 进入 runner summary，但 LightGBM、MLP、rrBLUP 等 trainer 尚未形成统一 validation 消费策略。
+- `DataBundle.valid` 已能从 reader 进入 runner summary，但 LightGBM、MLP、rrBLUP/GBLUP、Ridge/ElasticNet/RandomForest 等 trainer 尚未形成统一 validation 消费策略。
 - metrics schema 已有文档基础版，但代码层还没有统一的 metrics/prediction writer 或 schema validator。
-- 当前部分 trainer 可能将 `NaN` 写入 JSON；目标 schema 要求缺失或未定义指标写为 `null`，后续需要统一 sanitizer。
+- 当前部分旧 trainer 可能将 `NaN` 写入 JSON；目标 schema 要求缺失或未定义指标写为 `null`，后续需要统一 sanitizer。新增 classical regression trainer 已对自身 `metrics.json` / `model_manifest.json` 做非有限值清洗。
 - manifest runner 已有批量执行主路径，但还没有并行执行、失败重试、任务状态恢复、或项目级 `metrics_long.csv` 聚合器。
 - 当前 plotting 默认输出 PNG；科研项目规则倾向 PDF，需要在后续报告/图表规范中统一。
-- 当前 `pyproject.toml` optional dependency 写的是 `pyrrBLUP`，但项目规则确认 Python import 名为 `pyrrblup`，后续需要核对包名与 import 名。
+- `pyproject.toml` 已同时提供 `rrblup` 和 `gblup` extras，二者安装包名均为 `pyrrBLUP`，Python import 名为 `pyrrblup`。
 
 ## Failed Attempts
 

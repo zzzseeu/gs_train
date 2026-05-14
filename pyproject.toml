@@ -21,10 +21,11 @@ dependencies = [
 
 [project.optional-dependencies]
 rrblup = ["pyrrBLUP"]
+gblup = ["pyrrBLUP"]
 dl = ["torch", "lightning"]
 tune = ["ray[tune]"]
 report = ["jinja2", "weasyprint"]
-all = ["gs-train[rrblup,dl,tune,report]"]
+all = ["gs-train[rrblup,gblup,dl,tune,report]"]
 
 [project.scripts]
 gs-train = "gs_train.cli:main"

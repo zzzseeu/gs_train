@@ -100,6 +100,7 @@ validation.seed=<integer>
 - Supported model families include:
   - LightGBM regression/classification
   - rrBLUP/GBLUP
+  - Ridge / ElasticNet / RandomForest
   - MLP
   - GxE cross-attention / Transformer-like models
 - Keep model-specific dependencies optional where possible.
@@ -124,6 +125,7 @@ validation.seed=<integer>
   - `DataBundle.valid` may be present before all trainers consume it; summaries must still report its size.
   - LightGBM/MLP/GxE target behavior is to use `valid` for final early stopping when available.
   - rrBLUP/GBLUP target behavior is to use `valid` only for optional comparison/reporting, not early stopping.
+  - Ridge/ElasticNet/RandomForest target behavior is to use train/internal CV for model selection and reserve `DataBundle.test` for final evaluation.
 
 ## Shell And HPC Rules
 
@@ -204,7 +206,8 @@ phase,comparison_name,evaluation_set,trait,location,label_method,feature_set,mod
 ## Compatibility Notes
 
 - Current base environment may not have model dependencies installed.
-- `pyproject.toml` currently lists optional dependency `pyrrBLUP`; reference project expects Python import name `pyrrblup`.
+- `pyproject.toml` lists `rrblup` and `gblup` extras with install package `pyrrBLUP`; Python import name is `pyrrblup`.
+- `gblup` trainer fixedly requires Python import `pyrrblup` and uses `pyrrblup.mixed_solve(y, K=...)`; Ridge/ElasticNet/RandomForest rely on required scikit-learn.
 - `bioinfo-py` is the default environment for common analysis.
-- `dl_train` is the expected environment for deep learning and `pyrrblup` workflows in the reference project.
+- `dl_train` is the expected environment for deep learning and `pyrrblup` workflows in the reference project, including GBLUP.
 - `rrblup` is the R environment used for phenotype BLUE/BLUP correction in the reference project.
