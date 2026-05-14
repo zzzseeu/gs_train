@@ -98,6 +98,11 @@
   - 多任务 reader 使用与单任务一致的 `sample,split_group,cv_fold` 和 `validation.method=random/cv_fold` 语义。
   - `run_from_config` 的 `objective=multitask_regression` 路径改为通过 `read_data_bundle(config["data"])`，不再直接调用旧 `load_multitask_gxe_data_bundle`。
   - manifest runner 对多任务行支持 `genotype_path/features -> data.genotype_features` 和 `phenotype_table/phenotype_path/multitask_table -> data.phenotype_table`。
+- 已在 `dl_train` 环境中安装当前主线最新 `gs-train`：
+  - install mode: editable local install
+  - source: `/share/org/YZWL/yzbsl_zhangchao/xinzhou/gs_train`
+  - current main commit at install time: `e62f103`
+  - verified formats: `single_task_feature_label`, `multitask_gxe_prebuilt`
 - 确认 `rice2k_shujun` 当前 label 文件格式：
 
 ```text
@@ -306,6 +311,15 @@ bioinfo-py: common Python analysis, QC, plotting, tabular processing
 dl_train: deep learning / model training workflows; pyrrblup expected here
 rrblup: R BLUE/BLUP correction with lme4, readr, dplyr, jsonlite, emmeans
 R-4.3.1: alternative R environment for BLUE-related packages
+```
+
+- `dl_train` current verified package state:
+
+```text
+gs-train 0.1.0 editable from /share/org/YZWL/yzbsl_zhangchao/xinzhou/gs_train
+torch 2.9.0+cu128
+lightning 2.6.1
+DL trainers import check: passed
 ```
 
 - HPC rules inherited from reference project:
