@@ -85,6 +85,24 @@ Rules:
 - `task_manifest` is optional. It is for batch/HPC execution and experiment indexing, not required for single-run YAML debugging.
 - Reader outputs may include an optional `DataBundle.valid`. Runner summaries should record `valid_size` and `data_filtering.valid` when it is present.
 
+Stable output schemas are documented in:
+
+```text
+docs/schemas/training_io_schema.md
+```
+
+Core run outputs:
+
+```text
+run_summary.json
+metrics.json
+test_predictions.csv
+cv_fold_metrics.csv
+cv_summary.csv
+cv_fold_predictions.csv
+metrics_long.csv
+```
+
 ## Environment Variable Design
 
 No package-specific environment variable is currently required.
@@ -187,6 +205,9 @@ reporting.*
 - Training-ready files should be immutable inputs to `gs-train` runs.
 - Every training run should record input paths, model name, parameters, random seed, sample counts, feature counts, and metrics.
 - Training summaries should distinguish train, validation, internal CV evaluation/test fold, and fixed external test when those sets exist.
+- Metric names should remain stable across models; CV summary metrics should use `cv_mean_<metric>` and `cv_std_<metric>` in `metrics.json`.
+- Missing or undefined metric values should be serialized as JSON `null`, not `NaN` or `Infinity`.
+- Project-level aggregation should use long-form metrics with an explicit `evaluation_set`.
 - Unknown-genotype external test sets must remain isolated from training, validation, feature selection, label selection, and tuning.
 - Task manifests should support independent HPC training jobs and a separate aggregation step.
 - Model outputs should be comparable across trait, label method, feature set, model, fold, and evaluation set.

@@ -95,6 +95,14 @@ validation.seed=<integer>
   - model artifact where applicable
   - cross-validation metrics where applicable
   - config/parameter summary
+- Metrics output rules:
+  - `metrics.json` uses stable top-level metric names.
+  - test/final metrics use raw metric names such as `rmse`, `mae`, `r2`, `pearson`, `accuracy`, or `f1`.
+  - CV summaries in `metrics.json` use `cv_mean_<metric>` and `cv_std_<metric>`.
+  - undefined metric values must be serialized as JSON `null`, not `NaN` or `Infinity`.
+  - `cv_fold_metrics.csv` uses one row per internal CV fold.
+  - `cv_summary.csv` uses `metric,mean,std`.
+  - prediction files use `observed` and `predicted` consistently.
 
 ## Shell And HPC Rules
 

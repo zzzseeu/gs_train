@@ -68,6 +68,12 @@
   - `run_from_config` 将 reader 返回的完整 `DataBundle` 传给 trainer。
   - 若 `DataBundle.valid` 存在，`run_summary.json` 记录 `valid_size` 与 `data_filtering.valid`。
   - 当前验证：`python -m pytest -q` 通过 13 tests；`python -m py_compile gs_train/*.py gs_train/models/*.py gs_train/reporting/*.py` 通过。
+- 新增稳定 I/O schema 文档基础版：
+  - branch: `docs/schema-contracts`
+  - worktree: `/share/org/YZWL/yzbsl_zhangchao/xinzhou/gs_train/.worktrees/schema-contracts`
+  - 新增 `docs/schemas/training_io_schema.md`
+  - 覆盖 single-task label、feature、split assignment、DataBundle、task manifest、run summary、metrics.json、CV metrics、prediction、metrics_long 聚合长表。
+  - 回补 `docs/superpowers/specs/2026-05-14-gs-train-data-interface-decoupling-design.md` 中 metrics 和 prediction 输出 contract。
 - 确认 `rice2k_shujun` 当前 label 文件格式：
 
 ```text
@@ -140,6 +146,14 @@ queue,cpus,memory_gb_limit,gpu_count,resource_reason,random_seed,status
   - 单任务 tabular reader：读取 `features + labels` 或已合并的 supervised table
   - 多任务 GxE reader：读取项目层预构建的 genotype table、environment table、trait matrix、mask matrix
   - task manifest runner：按 task manifest 中的一行或一组行训练，便于 HPC 并行。
+- 输出 schema 决策：
+  - `metrics.json` 保存当前 run 的测试/最终评估指标和 CV summary 指标。
+  - 测试/最终评估指标使用原始指标名，如 `rmse`、`mae`、`r2`、`pearson`、`accuracy`、`f1`。
+  - 内部 CV 汇总指标使用 `cv_mean_<metric>` 和 `cv_std_<metric>`。
+  - `cv_fold_metrics.csv` 为每个内部 CV fold 一行。
+  - `cv_summary.csv` 使用 `metric,mean,std`。
+  - `test_predictions.csv` 使用 `observed` 和 `predicted`。
+  - 批量聚合推荐 `metrics_long.csv`，字段包括 `phase,comparison_name,evaluation_set,trait,location,label_method,feature_set,model,heldout_cv_fold,metric,value`。
 - `gs_train.data.load_multitask_gxe_data_bundle` 中从多个 phenotype 文件构造 multitask wide frame 的逻辑应迁出 `gs-train`，放在项目层脚本中。
 
 ## Current Best Results
@@ -167,6 +181,8 @@ queue,cpus,memory_gb_limit,gpu_count,resource_reason,random_seed,status
 - `gs_train.data` 目前职责过重，混合了通用读取接口和 rice-like 项目构造逻辑。
 - `gs_train.interfaces.BaseTrainer.fit` 类型依赖 `DataBundle`，未来需要允许 single-task bundle 与 multitask bundle 的清晰协议。
 - `DataBundle.valid` 已能从 reader 进入 runner summary，但 LightGBM、MLP、rrBLUP 等 trainer 尚未形成统一 validation 消费策略。
+- metrics schema 已有文档基础版，但代码层还没有统一的 metrics/prediction writer 或 schema validator。
+- 当前部分 trainer 可能将 `NaN` 写入 JSON；目标 schema 要求缺失或未定义指标写为 `null`，后续需要统一 sanitizer。
 - 当前 plotting 默认输出 PNG；科研项目规则倾向 PDF，需要在后续报告/图表规范中统一。
 - 当前 `pyproject.toml` optional dependency 写的是 `pyrrBLUP`，但项目规则确认 Python import 名为 `pyrrblup`，后续需要核对包名与 import 名。
 
@@ -183,21 +199,19 @@ queue,cpus,memory_gb_limit,gpu_count,resource_reason,random_seed,status
 
 ## Next Steps
 
-1. 在 `gs-train` 中新增稳定 schema 文档：
-   - single-task labels
-   - genotype features
-   - supervised table
-   - multitask GxE table
-   - task manifest
-2. 增加 task manifest 批量执行入口：
+1. 增加 task manifest 批量执行入口：
    - manifest 不是单次训练必需参数。
    - manifest runner 负责把默认 YAML 与每行 task overrides 合并。
    - 每行 task 可覆盖 `heldout_cv_fold`、模型、输入路径、输出路径、seed 和资源字段。
-3. 明确各模型对 validation set 的消费策略：
+2. 明确各模型对 validation set 的消费策略：
    - LightGBM/MLP：用于 early stopping、调参监控或模型选择。
    - rrBLUP/GBLUP/Ridge/ElasticNet：用于统一 `cv_eval` 和稳定性评估，最终 test fold 不参与调参。
+3. 实现 metrics/prediction schema helper：
+   - 统一 `metrics.json`、`cv_fold_metrics.csv`、`cv_summary.csv`、`test_predictions.csv` 的写出规则。
+   - 将 `NaN` / `Infinity` 统一清洗为 JSON `null`。
+   - 为 `metrics_long.csv` 聚合预留标准字段。
 4. 继续迁出或标记弃用包内项目特异构造逻辑，保留通用 reader、schema 校验和 `DataBundle`。
-5. 为 reader 添加更多小型单元测试，覆盖样本对齐、重复 sample、特征列不一致、mask 校验。
+5. 为 reader 和 metrics schema 添加更多小型单元测试，覆盖样本对齐、重复 sample、特征列不一致、mask 校验、metric name 规范。
 
 ## Important File Paths
 
@@ -211,6 +225,7 @@ queue,cpus,memory_gb_limit,gpu_count,resource_reason,random_seed,status
 /share/org/YZWL/yzbsl_zhangchao/xinzhou/gs_train/gs_train/interfaces.py
 /share/org/YZWL/yzbsl_zhangchao/xinzhou/gs_train/gs_train/tune.py
 /share/org/YZWL/yzbsl_zhangchao/xinzhou/gs_train/gs_train/models/
+/share/org/YZWL/yzbsl_zhangchao/xinzhou/gs_train/docs/schemas/training_io_schema.md
 ```
 
 Reference project:

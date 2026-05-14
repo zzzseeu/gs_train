@@ -93,6 +93,12 @@ gs-train
 
 ## Data Contracts
 
+Canonical schema document:
+
+```text
+docs/schemas/training_io_schema.md
+```
+
 ### 1. Single-Task Label Table
 
 Required columns:
@@ -158,25 +164,27 @@ sample,value,<feature_1>,<feature_2>,...
 
 Use this when the project already merged labels and features for one split. This is the cleanest reader for future experiments because it avoids implicit feature/label merging inside `gs-train`.
 
-### 4. Split Table
+### 4. Split Assignment Table
 
 Recommended columns:
 
 ```text
-sample,fold,split,split_group
+sample,split_group,cv_fold
 ```
 
 Example:
 
 ```text
-sample_1035,external,test,external_test
-sample_1,0,train,internal_cv
+sample_1035,external_test,
+sample_1,internal_cv,1
 ```
 
 Rules:
 
-- External test rows must not be used for training or tuning.
-- Fold-specific readers may select train/valid/test rows from this table.
+- `cv_fold` means the sample's outer CV fold assignment.
+- `heldout_cv_fold` in YAML or manifest selects the current internal evaluation/test fold.
+- External test rows must not be used for training, validation, tuning, or internal CV evaluation.
+- Recommended validation is random sampling from non-heldout internal CV samples.
 
 ### 5. Task Manifest
 
@@ -219,6 +227,42 @@ Rules:
 - `gs-train` reads and validates the already constructed wide/masked multitask table.
 - `gs-train` does not pivot per-trait phenotype files.
 - `gs-train` does not define environment signatures from raw location columns.
+
+### 7. Metrics And Prediction Outputs
+
+Run outputs must be stable enough for project-level aggregation.
+
+Required run-level files:
+
+```text
+run_summary.json
+metrics.json
+test_predictions.csv
+```
+
+Recommended CV files:
+
+```text
+cv_fold_metrics.csv
+cv_summary.csv
+cv_fold_predictions.csv
+```
+
+Recommended project-level aggregation:
+
+```text
+metrics_long.csv
+```
+
+Core rules:
+
+- Test/final evaluation metrics use raw metric names such as `rmse`, `mae`, `r2`, `pearson`, `accuracy`, or `f1`.
+- Internal CV summaries use `cv_mean_<metric>` and `cv_std_<metric>` in `metrics.json`.
+- Missing or undefined metric values should be serialized as JSON `null`, not `NaN` or `Infinity`.
+- `cv_fold_metrics.csv` uses one row per internal CV fold.
+- `cv_summary.csv` uses `metric,mean,std`.
+- Prediction files use `observed` for ground truth and `predicted` for model output.
+- Batch aggregation should distinguish `test_fold`, `valid`, `external_test`, and `cv_summary` via an `evaluation_set` column.
 
 ## Public API Changes
 
