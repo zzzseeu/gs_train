@@ -8,7 +8,7 @@ def _best_result_metrics(best_result: dict) -> dict[str, float]:
     return {
         key: float(value)
         for key, value in best_result.items()
-        if isinstance(value, int | float) and not isinstance(value, bool)
+        if key.startswith("valid_") and isinstance(value, int | float) and not isinstance(value, bool)
     }
 
 
@@ -93,34 +93,35 @@ def _run_grid_search_with_data(
 
     ray.init(**ray_init_kwargs)
 
-    analysis = tune.run(
-        trainable,
-        config=search_space,
-        metric=selection_metric,
-        mode=selection_mode,
-        storage_path=(output_dir / "ray_results").as_uri(),
-        name=f"{model_name}_grid_search",
-        resources_per_trial=resources_per_trial,
-        search_alg=search_alg,
-        verbose=1,
-    )
-    best_result = _best_result_metrics(analysis.best_result)
-    best_config = dict(analysis.best_config)
+    try:
+        analysis = tune.run(
+            trainable,
+            config=search_space,
+            metric=selection_metric,
+            mode=selection_mode,
+            storage_path=(output_dir / "ray_results").as_uri(),
+            name=f"{model_name}_grid_search",
+            resources_per_trial=resources_per_trial,
+            search_alg=search_alg,
+            verbose=1,
+        )
+        best_result = _best_result_metrics(analysis.best_result)
+        best_config = dict(analysis.best_config)
 
-    summary = {
-        "model": model_name,
-        "metric": selection_metric,
-        "mode": selection_mode,
-        "param_grid_source": param_grid_source,
-        "trial_count": len(analysis.trials) if hasattr(analysis, "trials") else None,
-        "best_config": best_config,
-        "best_metrics": best_result,
-        "final_training": "train_plus_valid",
-    }
-    with open(output_dir / "grid_search_summary.json", "w", encoding="utf-8") as fp:
-        json.dump(summary, fp, indent=2, ensure_ascii=False)
-
-    ray.shutdown()
+        summary = {
+            "model": model_name,
+            "metric": selection_metric,
+            "mode": selection_mode,
+            "param_grid_source": param_grid_source,
+            "trial_count": len(analysis.trials) if hasattr(analysis, "trials") else None,
+            "best_config": best_config,
+            "best_metrics": best_result,
+            "final_training": "train_plus_valid",
+        }
+        with open(output_dir / "grid_search_summary.json", "w", encoding="utf-8") as fp:
+            json.dump(summary, fp, indent=2, ensure_ascii=False)
+    finally:
+        ray.shutdown()
     return summary
 
 

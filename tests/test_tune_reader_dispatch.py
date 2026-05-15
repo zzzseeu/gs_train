@@ -6,6 +6,7 @@ import pytest
 
 from gs_train.tune import _best_result_metrics
 from gs_train.tune import _prefix_metrics
+from gs_train.tune import _run_grid_search_with_data
 from gs_train.tune import _select_metric_or_raise
 from gs_train.tune import _train_tune_trial
 from gs_train.tune import run_grid_search_from_config
@@ -180,8 +181,11 @@ def test_best_result_metrics_excludes_bool_values() -> None:
     best_metrics = _best_result_metrics(
         {
             "valid_rmse": 1.0,
+            "valid_rmse_std": 0.2,
             "valid_mae": 0.7,
+            "valid_mae_std": 0.1,
             "training_iteration": 3,
+            "pid": 12345,
             "done": True,
             "trial_id": "abc",
         }
@@ -189,6 +193,55 @@ def test_best_result_metrics_excludes_bool_values() -> None:
 
     assert best_metrics == {
         "valid_rmse": 1.0,
+        "valid_rmse_std": 0.2,
         "valid_mae": 0.7,
-        "training_iteration": 3.0,
+        "valid_mae_std": 0.1,
     }
+
+
+def test_run_grid_search_with_data_shuts_down_ray_when_tune_run_fails(
+    monkeypatch,
+    tmp_path: Path,
+) -> None:
+    shutdown_calls = []
+
+    fake_tune = ModuleType("ray.tune")
+    fake_tune.grid_search = lambda values: {"grid_search": values}
+    fake_tune.with_parameters = lambda trainable, **kwargs: (trainable, kwargs)
+
+    def fake_run(*args, **kwargs):
+        raise RuntimeError("tune failed")
+
+    fake_tune.run = fake_run
+
+    fake_ray = ModuleType("ray")
+    fake_ray.tune = fake_tune
+    fake_ray.init = lambda **kwargs: None
+    fake_ray.shutdown = lambda: shutdown_calls.append("shutdown")
+
+    fake_basic_variant = ModuleType("ray.tune.search.basic_variant")
+
+    class FakeBasicVariantGenerator:
+        def __init__(self, **kwargs) -> None:
+            self.kwargs = kwargs
+
+    fake_basic_variant.BasicVariantGenerator = FakeBasicVariantGenerator
+
+    monkeypatch.setitem(sys.modules, "ray", fake_ray)
+    monkeypatch.setitem(sys.modules, "ray.tune", fake_tune)
+    monkeypatch.setitem(sys.modules, "ray.tune.search.basic_variant", fake_basic_variant)
+
+    with pytest.raises(RuntimeError, match="tune failed"):
+        _run_grid_search_with_data(
+            model_name="ridge",
+            data=object(),
+            output_dir=tmp_path,
+            param_grid={"alpha": [1.0]},
+            trainer_factory=lambda output_dir, seed, params: None,
+            random_state=7,
+            selection_metric="valid_rmse",
+            selection_mode="min",
+            param_grid_source="custom",
+        )
+
+    assert shutdown_calls == ["shutdown"]
