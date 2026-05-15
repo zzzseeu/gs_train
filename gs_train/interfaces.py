@@ -3,7 +3,10 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from pathlib import Path
 
-from gs_train.data import DataBundle
+from gs_train.data import DataBundle, MultitaskGXEDataBundle
+
+
+TrainingBundle = DataBundle | MultitaskGXEDataBundle
 
 
 class BaseTrainer(ABC):
@@ -17,13 +20,13 @@ class BaseTrainer(ABC):
     def fit(self, data: DataBundle) -> dict:
         raise NotImplementedError
 
-    def fit_train(self, data):
+    def fit_train(self, data: TrainingBundle) -> None:
         raise NotImplementedError(f"{self.__class__.__name__}.fit_train is not implemented.")
 
-    def evaluate_valid(self, data):
+    def evaluate_valid(self, data: TrainingBundle) -> dict[str, float]:
         raise NotImplementedError(f"{self.__class__.__name__}.evaluate_valid is not implemented.")
 
-    def fit_final(self, data):
+    def fit_final(self, data: TrainingBundle) -> dict[str, float]:
         raise NotImplementedError(f"{self.__class__.__name__}.fit_final is not implemented.")
 
 
