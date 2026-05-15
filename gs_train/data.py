@@ -72,6 +72,56 @@ class MultitaskGXEDataBundle:
     valid: MultitaskGXEDataset | None = None
 
 
+def combine_train_valid(data: DataBundle) -> DataBundle:
+    if data.valid is None:
+        raise ValueError("combine_train_valid requires data.valid to be present.")
+    if data.train.feature_names != data.valid.feature_names:
+        raise ValueError("Train and valid feature columns are not identical.")
+
+    train = data.train
+    valid = data.valid
+    merged = TabularDataset(
+        samples=np.concatenate([train.samples, valid.samples]).astype(str),
+        feature_names=list(train.feature_names),
+        X=np.concatenate([train.X, valid.X], axis=0).astype(np.float32),
+        y=np.concatenate([train.y, valid.y], axis=0).astype(np.float32),
+        frame=pd.concat([train.frame, valid.frame], ignore_index=True),
+        original_feature_sample_count=int(train.original_feature_sample_count + valid.original_feature_sample_count),
+        matched_feature_sample_count=int(train.matched_feature_sample_count + valid.matched_feature_sample_count),
+        filtered_feature_sample_count=int(train.filtered_feature_sample_count + valid.filtered_feature_sample_count),
+    )
+    return DataBundle(train=merged, valid=None, test=data.test)
+
+
+def combine_multitask_train_valid(data: MultitaskGXEDataBundle) -> MultitaskGXEDataBundle:
+    if data.valid is None:
+        raise ValueError("combine_multitask_train_valid requires data.valid to be present.")
+    train = data.train
+    valid = data.valid
+    if train.genotype_feature_names != valid.genotype_feature_names:
+        raise ValueError("Train and valid genotype feature columns are not identical.")
+    if train.environment_feature_names != valid.environment_feature_names:
+        raise ValueError("Train and valid environment feature columns are not identical.")
+    if train.traits != valid.traits:
+        raise ValueError("Train and valid trait names are not identical.")
+
+    merged = MultitaskGXEDataset(
+        samples=np.concatenate([train.samples, valid.samples]).astype(str),
+        genotype_feature_names=list(train.genotype_feature_names),
+        environment_feature_names=list(train.environment_feature_names),
+        traits=list(train.traits),
+        genotype_X=np.concatenate([train.genotype_X, valid.genotype_X], axis=0).astype(np.float32),
+        environment_X=np.concatenate([train.environment_X, valid.environment_X], axis=0).astype(np.float32),
+        y=np.concatenate([train.y, valid.y], axis=0).astype(np.float32),
+        mask=np.concatenate([train.mask, valid.mask], axis=0).astype(np.float32),
+        frame=pd.concat([train.frame, valid.frame], ignore_index=True),
+        original_genotype_sample_count=int(train.original_genotype_sample_count + valid.original_genotype_sample_count),
+        matched_genotype_sample_count=int(train.matched_genotype_sample_count + valid.matched_genotype_sample_count),
+        filtered_genotype_sample_count=int(train.filtered_genotype_sample_count + valid.filtered_genotype_sample_count),
+    )
+    return MultitaskGXEDataBundle(train=merged, valid=None, test=data.test)
+
+
 def build_prediction_frame(dataset: TabularDataset, y_pred: np.ndarray) -> pd.DataFrame:
     frame = dataset.frame.copy()
     context_cols = [col for col in frame.columns if col not in {"sample", "value"}]
