@@ -77,3 +77,80 @@ def test_run_from_config_uses_reader_dispatch(monkeypatch, tmp_path: Path) -> No
     assert summary["valid_size"] == 1
     assert summary["test_size"] == 1
     assert summary["data_filtering"]["valid"]["final_rows_after_label_expand"] == 1
+
+
+def test_run_from_config_tuning_requires_validation(monkeypatch, tmp_path: Path) -> None:
+    data = DataBundle(
+        train=make_dataset(["s1", "s2"], [1.0, 2.0]),
+        valid=None,
+        test=make_dataset(["s3"], [3.0]),
+    )
+
+    monkeypatch.setattr("gs_train.readers.read_data_bundle", lambda config: data)
+
+    config = {
+        "task": {"type": "ml", "model": "ridge"},
+        "data": {"format": "single_task_feature_label"},
+        "model": {"params": {}},
+        "tuning": {"enabled": True},
+        "runtime": {"seed": 7},
+        "output": {"dir": str(tmp_path / "run")},
+    }
+
+    from gs_train.runners import run_from_config
+
+    try:
+        run_from_config(config)
+    except ValueError as exc:
+        assert "requires a validation set" in str(exc)
+    else:
+        raise AssertionError("Expected tuning without validation to fail")
+
+
+def test_run_from_config_tuning_refits_final_model_on_train_plus_valid(monkeypatch, tmp_path: Path) -> None:
+    calls = {}
+    data = DataBundle(
+        train=make_dataset(["s1", "s2"], [1.0, 2.0]),
+        valid=make_dataset(["s3"], [3.0]),
+        test=make_dataset(["s4"], [4.0]),
+    )
+
+    monkeypatch.setattr("gs_train.readers.read_data_bundle", lambda config: data)
+
+    def fake_grid_search(**kwargs):
+        calls["grid"] = kwargs
+        return {"best_config": {"alpha": 10.0}, "best_metrics": {"valid_rmse": 0.5}}
+
+    monkeypatch.setattr("gs_train.tune.run_grid_search_from_config", fake_grid_search)
+
+    class FakeTrainer:
+        def __init__(self, output_dir, seed, params) -> None:
+            calls["final_params"] = params
+
+        def fit_final(self, final_data):
+            calls["final_train_samples"] = final_data.train.samples.tolist()
+            calls["final_valid"] = final_data.valid
+            return {"rmse": 0.25}
+
+    monkeypatch.setattr("gs_train.runners.trainer_factory_by_task", lambda task_type, model_name: FakeTrainer)
+
+    from gs_train.runners import run_from_config
+
+    summary = run_from_config(
+        {
+            "task": {"type": "ml", "model": "ridge"},
+            "data": {"format": "single_task_feature_label"},
+            "model": {"params": {"fit_intercept": True}},
+            "tuning": {"enabled": True},
+            "runtime": {"seed": 7},
+            "output": {"dir": str(tmp_path / "run")},
+        }
+    )
+
+    assert calls["grid"]["selection_metric"] == "valid_rmse"
+    assert calls["grid"]["selection_mode"] == "min"
+    assert calls["grid"]["param_grid_source"] == "default"
+    assert calls["final_params"] == {"fit_intercept": True, "alpha": 10.0}
+    assert calls["final_train_samples"] == ["s1", "s2", "s3"]
+    assert calls["final_valid"] is None
+    assert summary["metrics"] == {"rmse": 0.25}

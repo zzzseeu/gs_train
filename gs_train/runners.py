@@ -7,6 +7,9 @@ from pathlib import Path
 
 import pandas as pd
 
+from gs_train.data import combine_multitask_train_valid, combine_train_valid
+from gs_train.tuning_contracts import resolve_param_grid, resolve_selection_metric
+
 
 DEFAULT_PARAM_GRID = {
     "lightgbm": {
@@ -415,19 +418,95 @@ def run_from_config(config: dict) -> dict:
     ray_num_gpus = config.get("runtime", {}).get("ray_num_gpus")
     params = dict(config.get("model", {}).get("params", {}))
     tuning_config = config.get("tuning", {})
-    param_grid = dict(tuning_config.get("param_grid", DEFAULT_PARAM_GRID.get(model_name, {})))
     resources_per_trial = tuning_config.get("resources_per_trial", {"cpu": 2})
     max_concurrent_trials = tuning_config.get("max_concurrent_trials")
 
     data_paths = config["data"]
     trainer_factory = trainer_factory_by_task(task_type, model_name)
+    tuning_enabled = bool(tuning_config.get("enabled", False))
+
+    from gs_train.readers import read_data_bundle
+
+    data = read_data_bundle(data_paths)
+
+    if tuning_enabled:
+        if data.valid is None:
+            raise ValueError("tuning.enabled=true requires a validation set. Configure data.validation.")
+
+        from gs_train.tune import run_grid_search_from_config
+
+        param_grid, param_grid_source = resolve_param_grid(model_name, tuning_config)
+        selection_metric, selection_mode = resolve_selection_metric(model_name, tuning_config)
+
+        tuning_summary = run_grid_search_from_config(
+            model_name=model_name,
+            data_config=data_paths,
+            output_dir=output_dir,
+            param_grid=param_grid,
+            trainer_factory=trainer_factory,
+            random_state=seed,
+            selection_metric=selection_metric,
+            selection_mode=selection_mode,
+            param_grid_source=param_grid_source,
+            ray_num_cpus=ray_num_cpus,
+            ray_num_gpus=ray_num_gpus,
+            resources_per_trial=resources_per_trial,
+            max_concurrent_trials=max_concurrent_trials,
+        )
+        params.update(tuning_summary["best_config"])
+
+        final_data = (
+            combine_multitask_train_valid(data)
+            if objective == "multitask_regression"
+            else combine_train_valid(data)
+        )
+        trainer = trainer_factory(output_dir, seed, params)
+        metrics = trainer.fit_final(final_data)
+
+        if objective == "multitask_regression":
+            summary = {
+                "task_type": task_type,
+                "model": model_name,
+                "objective": objective,
+                "params": params,
+                "metrics": metrics,
+                "tuning": tuning_summary,
+                "train_size": int(len(data.train.samples)),
+                "valid_size": int(len(data.valid.samples)),
+                "test_size": int(len(data.test.samples)),
+                "genotype_feature_dim": int(data.train.genotype_X.shape[1]),
+                "environment_feature_dim": int(data.train.environment_X.shape[1]),
+                "trait_count": int(len(data.train.traits)),
+                "traits": data.train.traits,
+                "data_filtering": {
+                    "train": _multitask_filtering_summary(data.train),
+                    "valid": _multitask_filtering_summary(data.valid),
+                    "test": _multitask_filtering_summary(data.test),
+                },
+            }
+        else:
+            summary = {
+                "task_type": task_type,
+                "model": model_name,
+                "params": params,
+                "metrics": metrics,
+                "tuning": tuning_summary,
+                "train_size": int(len(data.train.samples)),
+                "valid_size": int(len(data.valid.samples)),
+                "test_size": int(len(data.test.samples)),
+                "feature_dim": int(data.train.X.shape[1]),
+                "data_filtering": {
+                    "train": _tabular_filtering_summary(data.train),
+                    "valid": _tabular_filtering_summary(data.valid),
+                    "test": _tabular_filtering_summary(data.test),
+                },
+            }
+
+        with open(output_dir / "run_summary.json", "w", encoding="utf-8") as fp:
+            json.dump(summary, fp, indent=2, ensure_ascii=False)
+        return summary
 
     if objective == "multitask_regression":
-        if tuning_config.get("enabled", False):
-            raise ValueError("Tuning is not supported for multitask_regression.")
-        from gs_train.readers import read_data_bundle
-
-        data = read_data_bundle(data_paths)
         trainer = trainer_factory(output_dir, seed, params)
         metrics = trainer.fit(data)
 
@@ -455,26 +534,6 @@ def run_from_config(config: dict) -> dict:
             json.dump(summary, fp, indent=2, ensure_ascii=False)
         return summary
 
-    if tuning_config.get("enabled", False):
-        from gs_train.tune import run_grid_search_from_config
-
-        summary = run_grid_search_from_config(
-            model_name=model_name,
-            data_config=data_paths,
-            output_dir=output_dir,
-            param_grid=param_grid,
-            trainer_factory=trainer_factory,
-            random_state=seed,
-            ray_num_cpus=ray_num_cpus,
-            ray_num_gpus=ray_num_gpus,
-            resources_per_trial=resources_per_trial,
-            max_concurrent_trials=max_concurrent_trials,
-        )
-        params.update(summary["best_config"])
-
-    from gs_train.readers import read_data_bundle
-
-    data = read_data_bundle(data_paths)
     trainer = trainer_factory(output_dir, seed, params)
     metrics = trainer.fit(data)
 
