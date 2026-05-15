@@ -113,7 +113,7 @@ SUPPORTED_TUNING_MODELS = frozenset(TUNING_SPECS)
 
 def get_tuning_spec(model_name: str) -> TuningSpec:
     try:
-        return TUNING_SPECS[model_name]
+        return copy.deepcopy(TUNING_SPECS[model_name])
     except KeyError as exc:
         raise ValueError(f"No tuning spec registered for model: {model_name}") from exc
 

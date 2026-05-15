@@ -80,6 +80,14 @@ def test_resolve_param_grid_returns_deep_copy_of_custom_grid() -> None:
     assert custom == {"param_grid": {"alpha": [1.0]}}
 
 
+def test_get_tuning_spec_returns_independent_copy() -> None:
+    spec = get_tuning_spec("ridge")
+    spec.default_param_grid["alpha"].append(999.0)
+
+    repeated = get_tuning_spec("ridge")
+    assert repeated.default_param_grid == {"alpha": [0.1, 1.0, 10.0]}
+
+
 def test_resolve_selection_metric_accepts_user_override() -> None:
     metric, mode = resolve_selection_metric(
         "ridge",
