@@ -69,12 +69,15 @@ class _FakeLightGBM(types.SimpleNamespace):
 def fake_lgb(monkeypatch: pytest.MonkeyPatch):
     fake = _FakeLightGBM()
     monkeypatch.setitem(sys.modules, "lightgbm", fake)
-    for module_name in [
+    lightgbm_modules = [
         "gs_train.models.lightgbm_model",
         "gs_train.models.lightgbm_classification_model",
-    ]:
+    ]
+    for module_name in lightgbm_modules:
         sys.modules.pop(module_name, None)
     yield fake
+    for module_name in lightgbm_modules:
+        sys.modules.pop(module_name, None)
 
 
 def _bundle() -> DataBundle:
