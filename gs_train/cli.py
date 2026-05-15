@@ -14,7 +14,7 @@ def build_parser() -> argparse.ArgumentParser:
             """\
             YAML fields:
               task.type              ml | dl
-              task.model             lightgbm | lightgbm_binary | lightgbm_multiclass | mlp | gxe_cross_attention
+              task.model             lightgbm | lightgbm_binary | lightgbm_multiclass | rrblup | gblup | ridge | elasticnet | random_forest | mlp | gxe_cross_attention
               data.format            single_task_feature_label | multitask_gxe_prebuilt
               data.features          path to feature csv/parquet
               data.labels            path to label csv/parquet
@@ -49,7 +49,18 @@ def build_parser() -> argparse.ArgumentParser:
     task_group.add_argument("--task-type", choices=["ml", "dl"], help="Override task.type from YAML.")
     task_group.add_argument(
         "--model",
-        choices=["lightgbm", "lightgbm_binary", "lightgbm_multiclass", "mlp", "gxe_cross_attention"],
+        choices=[
+            "lightgbm",
+            "lightgbm_binary",
+            "lightgbm_multiclass",
+            "rrblup",
+            "gblup",
+            "ridge",
+            "elasticnet",
+            "random_forest",
+            "mlp",
+            "gxe_cross_attention",
+        ],
         help="Override task.model from YAML.",
     )
 

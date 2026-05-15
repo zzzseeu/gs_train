@@ -1,7 +1,26 @@
 import sys
 from pathlib import Path
 
+import pytest
+
+from gs_train.cli import build_parser
 from gs_train.cli import main
+
+
+@pytest.mark.parametrize("model_name", ["rrblup", "gblup", "ridge", "elasticnet", "random_forest"])
+def test_cli_model_override_accepts_tuning_models(model_name: str) -> None:
+    parser = build_parser()
+
+    parsed = parser.parse_args(
+        [
+            "--config",
+            "config.yaml",
+            "--model",
+            model_name,
+        ]
+    )
+
+    assert parsed.model == model_name
 
 
 def test_cli_routes_manifest_runs(monkeypatch, tmp_path: Path) -> None:
