@@ -118,9 +118,8 @@ def get_tuning_spec(model_name: str) -> TuningSpec:
 
 
 def resolve_param_grid(model_name: str, tuning_config: dict) -> tuple[dict, str]:
-    custom_grid = tuning_config.get("param_grid")
-    if custom_grid:
-        return dict(custom_grid), "custom"
+    if "param_grid" in tuning_config:
+        return dict(tuning_config["param_grid"]), "custom"
     return dict(get_tuning_spec(model_name).default_param_grid), "default"
 
 

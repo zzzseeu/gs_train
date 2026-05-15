@@ -57,6 +57,13 @@ def test_resolve_param_grid_uses_default_when_custom_grid_missing() -> None:
     assert grid == {"alpha": [0.1, 1.0, 10.0]}
 
 
+def test_resolve_param_grid_allows_explicit_empty_custom_grid() -> None:
+    grid, source = resolve_param_grid("ridge", {"param_grid": {}})
+
+    assert source == "custom"
+    assert grid == {}
+
+
 def test_resolve_selection_metric_accepts_user_override() -> None:
     metric, mode = resolve_selection_metric(
         "ridge",
