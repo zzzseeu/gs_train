@@ -17,6 +17,15 @@ class BaseTrainer(ABC):
     def fit(self, data: DataBundle) -> dict:
         raise NotImplementedError
 
+    def fit_train(self, data):
+        raise NotImplementedError(f"{self.__class__.__name__}.fit_train is not implemented.")
+
+    def evaluate_valid(self, data):
+        raise NotImplementedError(f"{self.__class__.__name__}.evaluate_valid is not implemented.")
+
+    def fit_final(self, data):
+        raise NotImplementedError(f"{self.__class__.__name__}.fit_final is not implemented.")
+
 
 class MachineLearningTrainer(BaseTrainer):
     """Interface for classic machine learning models."""
