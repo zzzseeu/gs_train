@@ -42,7 +42,13 @@ def test_combine_train_valid_merges_single_task_train_and_valid() -> None:
     assert combined.train.samples.tolist() == ["s1", "s2", "s3"]
     assert combined.train.feature_names == ["f1", "f2"]
     assert combined.train.X.shape == (3, 2)
+    np.testing.assert_array_equal(combined.train.X, np.concatenate([train.X, valid.X], axis=0))
+    np.testing.assert_array_equal(combined.train.y, np.concatenate([train.y, valid.y], axis=0))
     assert combined.train.frame["sample"].tolist() == ["s1", "s2", "s3"]
+    pd.testing.assert_frame_equal(
+        combined.train.frame.reset_index(drop=True),
+        pd.concat([train.frame, valid.frame], ignore_index=True),
+    )
 
 
 def test_combine_train_valid_requires_valid_dataset() -> None:
@@ -100,7 +106,23 @@ def test_combine_multitask_train_valid_merges_multitask_train_and_valid() -> Non
     assert combined.train.samples.tolist() == ["s1", "s2", "s3"]
     assert combined.train.genotype_X.shape == (3, 2)
     assert combined.train.environment_X.shape == (3, 2)
+    assert combined.train.genotype_feature_names == ["g1", "g2"]
+    assert combined.train.environment_feature_names == ["env_A", "env_B"]
     assert combined.train.traits == ["ETN", "SPY"]
+    np.testing.assert_array_equal(
+        combined.train.genotype_X,
+        np.concatenate([train.genotype_X, valid.genotype_X], axis=0),
+    )
+    np.testing.assert_array_equal(
+        combined.train.environment_X,
+        np.concatenate([train.environment_X, valid.environment_X], axis=0),
+    )
+    np.testing.assert_array_equal(combined.train.y, np.concatenate([train.y, valid.y], axis=0))
+    np.testing.assert_array_equal(combined.train.mask, np.concatenate([train.mask, valid.mask], axis=0))
+    pd.testing.assert_frame_equal(
+        combined.train.frame.reset_index(drop=True),
+        pd.concat([train.frame, valid.frame], ignore_index=True),
+    )
 
 
 def test_combine_multitask_train_valid_rejects_trait_mismatch() -> None:
