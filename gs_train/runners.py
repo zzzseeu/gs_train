@@ -433,14 +433,14 @@ def run_from_config(config: dict) -> dict:
         if data.valid is None:
             raise ValueError("tuning.enabled=true requires a validation set. Configure data.validation.")
 
-        from gs_train.tune import run_grid_search_from_config
+        from gs_train.tune import run_grid_search_with_data
 
         param_grid, param_grid_source = resolve_param_grid(model_name, tuning_config)
         selection_metric, selection_mode = resolve_selection_metric(model_name, tuning_config)
 
-        tuning_summary = run_grid_search_from_config(
+        tuning_summary = run_grid_search_with_data(
             model_name=model_name,
-            data_config=data_paths,
+            data=data,
             output_dir=output_dir,
             param_grid=param_grid,
             trainer_factory=trainer_factory,

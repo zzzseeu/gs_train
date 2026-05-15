@@ -137,6 +137,38 @@ def _run_grid_search_with_data(
     return summary
 
 
+def run_grid_search_with_data(
+    model_name: str,
+    data,
+    output_dir: str | Path,
+    param_grid: dict,
+    trainer_factory,
+    random_state: int,
+    selection_metric: str,
+    selection_mode: str,
+    param_grid_source: str,
+    ray_num_cpus: int | None = None,
+    ray_num_gpus: int | None = None,
+    resources_per_trial: dict | None = None,
+    max_concurrent_trials: int | None = None,
+) -> dict:
+    return _run_grid_search_with_data(
+        model_name=model_name,
+        data=data,
+        output_dir=output_dir,
+        param_grid=param_grid,
+        trainer_factory=trainer_factory,
+        random_state=random_state,
+        selection_metric=selection_metric,
+        selection_mode=selection_mode,
+        param_grid_source=param_grid_source,
+        ray_num_cpus=ray_num_cpus,
+        ray_num_gpus=ray_num_gpus,
+        resources_per_trial=resources_per_trial,
+        max_concurrent_trials=max_concurrent_trials,
+    )
+
+
 def run_grid_search_from_config(
     model_name: str,
     data_config: dict,
@@ -155,7 +187,7 @@ def run_grid_search_from_config(
     from gs_train.readers import read_data_bundle
 
     data = read_data_bundle(data_config)
-    return _run_grid_search_with_data(
+    return run_grid_search_with_data(
         model_name=model_name,
         data=data,
         output_dir=output_dir,
