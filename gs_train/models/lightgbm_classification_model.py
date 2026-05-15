@@ -111,6 +111,25 @@ class _LightGBMClassifierTrainerBase(MachineLearningTrainer):
             self._save_cv_artifacts()
         return fold_payload
 
+    def fit_train(self, data: DataBundle) -> None:
+        self._fit_label_encoder(data.train.y)
+        self._fit_with_explicit_valid(data)
+
+    def evaluate_valid(self, data: DataBundle) -> dict:
+        if data.valid is None:
+            raise ValueError(f"{self.display_name} validation evaluation requires data.valid.")
+        y_true = self._encode_labels(data.valid.y)
+        y_proba = self.predict_proba(data.valid.X)
+        y_pred = np.argmax(y_proba, axis=1)
+        return self._classification_metrics(y_true, y_pred, y_proba)
+
+    def fit_final(self, data: DataBundle) -> dict:
+        self._fit_label_encoder(data.train.y)
+        self._fit_final_model(data)
+        metrics = self.evaluate(data)
+        self._save_artifacts(data, metrics)
+        return metrics
+
     def predict_proba(self, X: np.ndarray) -> np.ndarray:
         if self.model is None:
             raise ValueError("Model has not been trained.")
@@ -218,6 +237,31 @@ class _LightGBMClassifierTrainerBase(MachineLearningTrainer):
             "summary": self.cv_summary.set_index("metric")[["mean", "std"]].to_dict(orient="index"),
             "best_iteration": best_iteration_summary,
         }
+
+    def _fit_with_explicit_valid(self, data: DataBundle) -> None:
+        train_dataset = lgb.Dataset(data.train.X, label=self._encode_labels(data.train.y))
+        callbacks = []
+        valid_sets = None
+        valid_names = None
+        evals_result: dict = {}
+        if data.valid is not None:
+            valid_dataset = lgb.Dataset(data.valid.X, label=self._encode_labels(data.valid.y))
+            valid_sets = [train_dataset, valid_dataset]
+            valid_names = ["train", "valid"]
+            callbacks = [
+                lgb.early_stopping(self.early_stopping_rounds, verbose=False),
+                lgb.record_evaluation(evals_result),
+            ]
+
+        self.model = lgb.train(
+            self._training_params(),
+            train_dataset,
+            num_boost_round=self.num_boost_round,
+            valid_sets=valid_sets,
+            valid_names=valid_names,
+            callbacks=callbacks or None,
+        )
+        self.final_num_boost_round = int(self.model.best_iteration or self.num_boost_round)
 
     def _fit_label_encoder(self, y: np.ndarray) -> None:
         self.label_encoder.fit(np.asarray(y))
@@ -394,10 +438,9 @@ class _LightGBMClassifierTrainerBase(MachineLearningTrainer):
             self.loss_history.to_csv(self.output_dir / "loss_history.csv", index=False)
 
     def _fit_final_model(self, data: DataBundle) -> None:
-        if self.fold_metrics.empty:
-            raise ValueError(f"Cross-validation results are required before final {self.display_name} training.")
-
-        selected_rounds = int(round(float(self.fold_metrics["best_iteration"].mean())))
+        selected_rounds = self.num_boost_round
+        if not self.fold_metrics.empty:
+            selected_rounds = int(round(float(self.fold_metrics["best_iteration"].mean())))
         self.final_num_boost_round = max(1, selected_rounds)
 
         train_dataset = lgb.Dataset(data.train.X, label=self._encode_labels(data.train.y))
@@ -454,6 +497,27 @@ class _LightGBMClassifierTrainerBase(MachineLearningTrainer):
         with open(self.output_dir / "metrics.json", "w", encoding="utf-8") as fp:
             json.dump(metrics, fp, indent=2, ensure_ascii=False)
         with open(self.output_dir / "model_manifest.json", "w", encoding="utf-8") as fp:
+            saved_files = [
+                "model.lgb",
+                "model.joblib",
+                "label_encoder.joblib",
+                "feature_importance.csv",
+                "metrics.json",
+                "metrics_overview.png",
+                "test_predictions.csv",
+                "test_confusion_matrix.csv",
+            ]
+            for optional_file in [
+                "cv_fold_metrics.csv",
+                "cv_summary.csv",
+                "cv_metrics_overview.png",
+                "cv_fold_variability.png",
+                "cv_fold_predictions.csv",
+                "loss_history.csv",
+                "loss_curve.png",
+            ]:
+                if (self.output_dir / optional_file).exists():
+                    saved_files.append(optional_file)
             json.dump(
                 {
                     "model_type": self.model_type,
@@ -464,23 +528,7 @@ class _LightGBMClassifierTrainerBase(MachineLearningTrainer):
                     "early_stopping_rounds": self.early_stopping_rounds,
                     "cv_folds": self.cv_folds,
                     "params": self._training_params(),
-                    "saved_files": [
-                        "model.lgb",
-                        "model.joblib",
-                        "label_encoder.joblib",
-                        "feature_importance.csv",
-                        "metrics.json",
-                        "metrics_overview.png",
-                        "test_predictions.csv",
-                        "test_confusion_matrix.csv",
-                        "cv_fold_metrics.csv",
-                        "cv_summary.csv",
-                        "cv_metrics_overview.png",
-                        "cv_fold_variability.png",
-                        "cv_fold_predictions.csv",
-                        "loss_history.csv",
-                        "loss_curve.png",
-                    ],
+                    "saved_files": saved_files,
                 },
                 fp,
                 indent=2,
