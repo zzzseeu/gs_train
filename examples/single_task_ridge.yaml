@@ -1,0 +1,28 @@
+task:
+  type: ml
+  model: ridge
+
+data:
+  format: single_task_feature_label
+  features: examples/data/single_task_features.csv
+  labels: examples/data/single_task_labels.csv
+  splits: examples/data/sample_splits.csv
+  heldout_cv_fold: 1
+  validation:
+    method: random
+    fraction: 0.25
+    seed: 42
+
+model:
+  params:
+    alpha: 1.0
+    cv_folds: 2
+
+tuning:
+  enabled: false
+
+runtime:
+  seed: 42
+
+output:
+  dir: runs/examples/ridge

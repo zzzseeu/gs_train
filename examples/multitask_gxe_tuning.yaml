@@ -1,0 +1,46 @@
+task:
+  type: dl
+  model: gxe_cross_attention
+  objective: multitask_regression
+
+data:
+  format: multitask_gxe_prebuilt
+  genotype_features: examples/data/multitask_genotype.csv
+  phenotype_table: examples/data/multitask_phenotype.csv
+  splits: examples/data/sample_splits.csv
+  heldout_cv_fold: 1
+  validation:
+    method: random
+    fraction: 0.25
+    seed: 42
+  traits: [trait_a, trait_b]
+  environment_columns: [env_north, env_south]
+  mask_prefix: mask_
+
+model:
+  params:
+    max_epochs: 3
+    batch_size: 4
+    hidden_dim: 16
+    genotype_token_count: 2
+    environment_token_count: 1
+    attention_heads: 1
+
+tuning:
+  enabled: true
+  metric: valid_masked_rmse
+  mode: min
+  param_grid:
+    hidden_dim: [16, 32]
+    dropout: [0.1]
+    lr: [0.001]
+  resources_per_trial:
+    cpu: 2
+  max_concurrent_trials: 1
+
+runtime:
+  seed: 42
+  ray_num_cpus: 2
+
+output:
+  dir: runs/examples/gxe_tuning

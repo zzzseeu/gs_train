@@ -1,0 +1,13 @@
+sample,split_group,cv_fold
+s01,internal_cv,1
+s02,internal_cv,1
+s03,internal_cv,2
+s04,internal_cv,2
+s05,internal_cv,3
+s06,internal_cv,3
+s07,internal_cv,4
+s08,internal_cv,4
+s09,internal_cv,5
+s10,internal_cv,5
+s11,external_test,
+s12,external_test,

@@ -1,0 +1,3 @@
+task_id,trait,label_method,feature_set,model,fold,label_path,genotype_path,output_dir,random_seed
+toy_ridge_fold1,trait_a,raw,toy_markers,ridge,1,examples/data/single_task_labels.csv,examples/data/single_task_features.csv,runs/examples/batch/toy_ridge_fold1,42
+toy_ridge_fold2,trait_a,raw,toy_markers,ridge,2,examples/data/single_task_labels.csv,examples/data/single_task_features.csv,runs/examples/batch/toy_ridge_fold2,43

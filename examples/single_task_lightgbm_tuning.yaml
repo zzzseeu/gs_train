@@ -1,0 +1,40 @@
+task:
+  type: ml
+  model: lightgbm
+
+data:
+  format: single_task_feature_label
+  features: examples/data/single_task_features.csv
+  labels: examples/data/single_task_labels.csv
+  splits: examples/data/sample_splits.csv
+  heldout_cv_fold: 1
+  validation:
+    method: random
+    fraction: 0.25
+    seed: 42
+
+model:
+  params:
+    num_boost_round: 50
+    early_stopping_rounds: 5
+    num_threads: 2
+
+tuning:
+  enabled: true
+  metric: valid_rmse
+  mode: min
+  param_grid:
+    num_leaves: [7, 15]
+    learning_rate: [0.03, 0.1]
+    feature_fraction: [0.8]
+    bagging_fraction: [0.8]
+  resources_per_trial:
+    cpu: 2
+  max_concurrent_trials: 2
+
+runtime:
+  seed: 42
+  ray_num_cpus: 4
+
+output:
+  dir: runs/examples/lightgbm_tuning
