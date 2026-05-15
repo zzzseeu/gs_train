@@ -180,6 +180,25 @@ class ClassicalRegressorTrainer(MachineLearningTrainer):
             self._save_cv_artifacts()
         return fold_payload
 
+    def fit_train(self, data: DataBundle) -> None:
+        self.model = self._fit_model(data.train.X, data.train.y)
+        self.final_model_summary = self._model_summary(self.model)
+        self.feature_importance = self._feature_importance(data)
+
+    def evaluate_valid(self, data: DataBundle) -> dict:
+        if data.valid is None:
+            raise ValueError(f"{self.plot_label} validation evaluation requires data.valid.")
+        y_pred = self.predict(data.valid.X)
+        metrics = regression_metrics(data.valid.y, y_pred)
+        metrics.update(self.final_model_summary)
+        return metrics
+
+    def fit_final(self, data: DataBundle) -> dict:
+        self._fit_final_model(data)
+        metrics = self.evaluate(data)
+        self._save_artifacts(data, metrics)
+        return metrics
+
     def predict(self, X: np.ndarray) -> np.ndarray:
         if self.model is None:
             raise ValueError("Model has not been trained.")
