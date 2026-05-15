@@ -143,6 +143,23 @@ class RRBLUPRegressorTrainer(MachineLearningTrainer):
             self._save_cv_artifacts()
         return fold_payload
 
+    def fit_train(self, data: DataBundle) -> None:
+        self._fit_final_model(data)
+
+    def evaluate_valid(self, data: DataBundle) -> dict:
+        if data.valid is None:
+            raise ValueError("rrBLUP validation evaluation requires data.valid.")
+        y_pred = self.predict(data.valid.X)
+        metrics = regression_metrics(data.valid.y, y_pred)
+        metrics.update(self.final_model_summary)
+        return metrics
+
+    def fit_final(self, data: DataBundle) -> dict:
+        self._fit_final_model(data)
+        metrics = self.evaluate(data)
+        self._save_artifacts(data, metrics)
+        return metrics
+
     def predict(self, X: np.ndarray) -> np.ndarray:
         if self.model is None:
             raise ValueError("Model has not been trained.")
@@ -293,6 +310,21 @@ class RRBLUPRegressorTrainer(MachineLearningTrainer):
 
         with (self.output_dir / "metrics.json").open("w", encoding="utf-8") as fp:
             json.dump(metrics, fp, indent=2, ensure_ascii=False)
+        saved_file_candidates = [
+            "model.joblib",
+            "marker_effects.csv",
+            "feature_importance.csv",
+            "metrics.json",
+            "metrics_overview.png",
+            "test_predictions.csv",
+            "test_predictions.png",
+            "cv_fold_metrics.csv",
+            "cv_summary.csv",
+            "cv_metrics_overview.png",
+            "cv_fold_variability.png",
+            "cv_fold_predictions.csv",
+        ]
+        saved_files = [name for name in saved_file_candidates if (self.output_dir / name).exists()]
         with (self.output_dir / "model_manifest.json").open("w", encoding="utf-8") as fp:
             json.dump(
                 {
@@ -300,20 +332,7 @@ class RRBLUPRegressorTrainer(MachineLearningTrainer):
                     "feature_names": data.train.feature_names,
                     "cv_folds": self.cv_folds,
                     "params": self.params,
-                    "saved_files": [
-                        "model.joblib",
-                        "marker_effects.csv",
-                        "feature_importance.csv",
-                        "metrics.json",
-                        "metrics_overview.png",
-                        "test_predictions.csv",
-                        "test_predictions.png",
-                        "cv_fold_metrics.csv",
-                        "cv_summary.csv",
-                        "cv_metrics_overview.png",
-                        "cv_fold_variability.png",
-                        "cv_fold_predictions.csv",
-                    ],
+                    "saved_files": saved_files,
                 },
                 fp,
                 indent=2,
