@@ -186,6 +186,29 @@ class LightningMLPTrainer(DeepLearningTrainer):
         self._save_artifacts(data, metrics)
         return metrics
 
+    def fit_train(self, data: DataBundle) -> None:
+        if data.valid is None:
+            raise ValueError("Lightning MLP tuning requires data.valid.")
+        self._fit_with_explicit_valid(data.train, data.valid)
+
+    def evaluate_valid(self, data: DataBundle) -> dict:
+        if data.valid is None:
+            raise ValueError("Lightning MLP validation evaluation requires data.valid.")
+        if not hasattr(self.scaler, "mean_"):
+            self.scaler.fit(data.train.X)
+        X_valid_scaled = self.scaler.transform(data.valid.X)
+        valid_loader = self._build_loader(X_valid_scaled, data.valid.y, shuffle=False)
+        y_pred = self.predict(valid_loader)
+        return regression_metrics(data.valid.y, y_pred)
+
+    def fit_final(self, data: DataBundle) -> dict:
+        self._fit_final_model(data, max_epochs=int(self.params["max_epochs"]))
+        X_test_scaled = self.scaler.transform(data.test.X)
+        test_loader = self._build_loader(X_test_scaled, data.test.y, shuffle=False)
+        metrics = self.evaluate(data, test_loader)
+        self._save_artifacts(data, metrics)
+        return metrics
+
     def cross_validate(self, data: DataBundle, persist_artifacts: bool = True) -> dict:
         import lightning as L
         from lightning.pytorch.callbacks import Callback, EarlyStopping, ModelCheckpoint
@@ -283,6 +306,55 @@ class LightningMLPTrainer(DeepLearningTrainer):
                 "std": float(np.std(best_epochs)),
             },
         }
+
+    def _fit_with_explicit_valid(self, train_dataset, valid_dataset) -> None:
+        import lightning as L
+        from lightning.pytorch.callbacks import Callback, EarlyStopping, ModelCheckpoint
+
+        class _LossHistoryCallback(Callback, LossHistoryCallback):
+            def __init__(self) -> None:
+                Callback.__init__(self)
+                LossHistoryCallback.__init__(self)
+
+            def on_train_epoch_end(self, trainer, pl_module) -> None:
+                LossHistoryCallback.on_train_epoch_end(self, trainer, pl_module)
+
+        L.seed_everything(self.random_state, workers=True)
+        X_train_scaled = self.scaler.fit_transform(train_dataset.X)
+        X_valid_scaled = self.scaler.transform(valid_dataset.X)
+        train_loader = self._build_loader(X_train_scaled, train_dataset.y, shuffle=True)
+        valid_loader = self._build_loader(X_valid_scaled, valid_dataset.y, shuffle=False)
+        self.model = self._build_model(input_dim=X_train_scaled.shape[1])
+
+        loss_callback = _LossHistoryCallback()
+        checkpoint = ModelCheckpoint(
+            dirpath=self.output_dir / "checkpoints",
+            filename="best",
+            monitor="val_loss",
+            mode="min",
+            save_top_k=1,
+        )
+        self.trainer = self._build_trainer(
+            max_epochs=int(self.params["max_epochs"]),
+            callbacks=[
+                EarlyStopping(
+                    monitor="val_loss",
+                    patience=int(self.params["patience"]),
+                    mode="min",
+                ),
+                checkpoint,
+                loss_callback,
+            ],
+        )
+        self.trainer.fit(self.model, train_dataloaders=train_loader, val_dataloaders=valid_loader)
+        if checkpoint.best_model_path:
+            self.model = type(self.model).load_from_checkpoint(checkpoint.best_model_path)
+
+        self.history = pd.DataFrame(loss_callback.rows)
+        if not self.history.empty:
+            self.history["epoch"] = self.history["epoch"].astype(int) + 1
+        self.history.to_csv(self.output_dir / "loss_history.csv", index=False)
+        plot_loss_curves(self.history, self.output_dir / "loss_curve.png", "MLP Tuning Training Loss")
 
     def _fit_final_model(self, data: DataBundle, max_epochs: int) -> None:
         import lightning as L
@@ -417,27 +489,29 @@ class LightningMLPTrainer(DeepLearningTrainer):
         )
         with open(self.output_dir / "metrics.json", "w", encoding="utf-8") as fp:
             json.dump(metrics, fp, indent=2, ensure_ascii=False)
+        saved_file_candidates = [
+            "model.pt",
+            "metrics.json",
+            "metrics_overview.png",
+            "test_predictions.csv",
+            "test_predictions.png",
+            "loss_history.csv",
+            "loss_curve.png",
+            "cv_fold_metrics.csv",
+            "cv_fold_predictions.csv",
+            "cv_summary.csv",
+            "cv_loss_curve.png",
+            "cv_fold_variability.png",
+            "cv_metrics_overview.png",
+        ]
+        saved_files = [name for name in saved_file_candidates if (self.output_dir / name).exists()]
         with open(self.output_dir / "model_manifest.json", "w", encoding="utf-8") as fp:
             json.dump(
                 {
                     "model_type": "mlp",
                     "feature_names": data.train.feature_names,
                     "params": self.params,
-                    "saved_files": [
-                        "model.pt",
-                        "metrics.json",
-                        "metrics_overview.png",
-                        "test_predictions.csv",
-                        "test_predictions.png",
-                        "loss_history.csv",
-                        "loss_curve.png",
-                        "cv_fold_metrics.csv",
-                        "cv_fold_predictions.csv",
-                        "cv_summary.csv",
-                        "cv_loss_curve.png",
-                        "cv_fold_variability.png",
-                        "cv_metrics_overview.png",
-                    ],
+                    "saved_files": saved_files,
                 },
                 fp,
                 indent=2,

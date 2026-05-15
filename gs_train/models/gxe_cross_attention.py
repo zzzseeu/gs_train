@@ -415,6 +415,46 @@ class LightningGXECrossAttentionTrainer(DeepLearningTrainer):
         self._save_artifacts(data, metrics)
         return metrics
 
+    def fit_train(self, data: MultitaskGXEDataBundle) -> None:
+        if data.valid is None:
+            raise ValueError("GXE cross-attention tuning requires data.valid.")
+        self._fit_with_explicit_valid(data.train, data.valid)
+
+    def evaluate_valid(self, data: MultitaskGXEDataBundle) -> dict:
+        if data.valid is None:
+            raise ValueError("GXE cross-attention validation evaluation requires data.valid.")
+        valid_genotype = self.scaler.transform(data.valid.genotype_X)
+        if self.label_means is None or self.label_scales is None:
+            raise ValueError("Label scaler has not been fitted.")
+        valid_y = _transform_labels(data.valid.y, self.label_means, self.label_scales)
+        valid_loader = self._build_loader(
+            valid_genotype,
+            data.valid.environment_X,
+            valid_y,
+            data.valid.mask,
+            shuffle=False,
+        )
+        valid_pred_scaled = self.predict(valid_loader)
+        valid_pred = _inverse_transform_labels(valid_pred_scaled, self.label_means, self.label_scales)
+        return multitask_regression_metrics(data.valid.y, valid_pred, data.valid.mask, data.valid.traits)
+
+    def fit_final(self, data: MultitaskGXEDataBundle) -> dict:
+        self._fit_final_model(data, max_epochs=int(self.params["max_epochs"]))
+        test_genotype = self.scaler.transform(data.test.genotype_X)
+        if self.label_means is None or self.label_scales is None:
+            raise ValueError("Label scaler has not been fitted.")
+        test_y = _transform_labels(data.test.y, self.label_means, self.label_scales)
+        test_loader = self._build_loader(
+            test_genotype,
+            data.test.environment_X,
+            test_y,
+            data.test.mask,
+            shuffle=False,
+        )
+        metrics = self.evaluate(data, test_loader)
+        self._save_artifacts(data, metrics)
+        return metrics
+
     def cross_validate(self, data: MultitaskGXEDataBundle, persist_artifacts: bool = True) -> dict:
         import lightning as L
         from lightning.pytorch.callbacks import Callback, EarlyStopping, ModelCheckpoint
@@ -535,6 +575,71 @@ class LightningGXECrossAttentionTrainer(DeepLearningTrainer):
                 "std": float(np.std(best_epochs)),
             },
         }
+
+    def _fit_with_explicit_valid(self, train_dataset, valid_dataset) -> None:
+        import lightning as L
+        from lightning.pytorch.callbacks import Callback, EarlyStopping, ModelCheckpoint
+
+        class _LossHistoryCallback(Callback, LossHistoryCallback):
+            def __init__(self) -> None:
+                Callback.__init__(self)
+                LossHistoryCallback.__init__(self)
+
+            def on_train_epoch_end(self, trainer, pl_module) -> None:
+                LossHistoryCallback.on_train_epoch_end(self, trainer, pl_module)
+
+        L.seed_everything(self.random_state, workers=True)
+        train_genotype = self.scaler.fit_transform(train_dataset.genotype_X)
+        valid_genotype = self.scaler.transform(valid_dataset.genotype_X)
+        self.label_means, self.label_scales = _fit_masked_label_scaler(train_dataset.y, train_dataset.mask)
+        train_y = _transform_labels(train_dataset.y, self.label_means, self.label_scales)
+        valid_y = _transform_labels(valid_dataset.y, self.label_means, self.label_scales)
+        train_loader = self._build_loader(
+            train_genotype,
+            train_dataset.environment_X,
+            train_y,
+            train_dataset.mask,
+            shuffle=True,
+        )
+        valid_loader = self._build_loader(
+            valid_genotype,
+            valid_dataset.environment_X,
+            valid_y,
+            valid_dataset.mask,
+            shuffle=False,
+        )
+        model_data = MultitaskGXEDataBundle(train=train_dataset, valid=valid_dataset, test=valid_dataset)
+        self.model = self._build_model(model_data)
+
+        loss_callback = _LossHistoryCallback()
+        checkpoint = ModelCheckpoint(
+            dirpath=self.output_dir / "checkpoints",
+            filename="best",
+            monitor="val_masked_mse",
+            mode="min",
+            save_top_k=1,
+        )
+        self.trainer = self._build_trainer(
+            max_epochs=int(self.params["max_epochs"]),
+            callbacks=[
+                EarlyStopping(
+                    monitor="val_masked_mse",
+                    patience=int(self.params["patience"]),
+                    mode="min",
+                ),
+                checkpoint,
+                loss_callback,
+            ],
+        )
+        self.trainer.fit(self.model, train_dataloaders=train_loader, val_dataloaders=valid_loader)
+        if checkpoint.best_model_path:
+            self.model = type(self.model).load_from_checkpoint(checkpoint.best_model_path)
+
+        self.history = pd.DataFrame(loss_callback.rows)
+        if not self.history.empty:
+            self.history["epoch"] = self.history["epoch"].astype(int) + 1
+        self.history.to_csv(self.output_dir / "loss_history.csv", index=False)
+        plot_loss_curves(self.history, self.output_dir / "loss_curve.png", "GXE Tuning Training Loss")
 
     def _fit_final_model(self, data: MultitaskGXEDataBundle, max_epochs: int) -> None:
         import lightning as L
@@ -685,6 +790,21 @@ class LightningGXECrossAttentionTrainer(DeepLearningTrainer):
         )
         with open(self.output_dir / "metrics.json", "w", encoding="utf-8") as fp:
             json.dump(metrics, fp, indent=2, ensure_ascii=False)
+        saved_file_candidates = [
+            "model.pt",
+            "metrics.json",
+            "metrics_overview.png",
+            "test_predictions.csv",
+            "loss_history.csv",
+            "loss_curve.png",
+            "cv_fold_metrics.csv",
+            "cv_fold_predictions.csv",
+            "cv_summary.csv",
+            "cv_loss_curve.png",
+            "cv_fold_variability.png",
+            "cv_metrics_overview.png",
+        ]
+        saved_files = [name for name in saved_file_candidates if (self.output_dir / name).exists()]
         with open(self.output_dir / "model_manifest.json", "w", encoding="utf-8") as fp:
             json.dump(
                 {
@@ -696,20 +816,7 @@ class LightningGXECrossAttentionTrainer(DeepLearningTrainer):
                     "label_means": self.label_means.tolist() if self.label_means is not None else None,
                     "label_scales": self.label_scales.tolist() if self.label_scales is not None else None,
                     "params": self.params,
-                    "saved_files": [
-                        "model.pt",
-                        "metrics.json",
-                        "metrics_overview.png",
-                        "test_predictions.csv",
-                        "loss_history.csv",
-                        "loss_curve.png",
-                        "cv_fold_metrics.csv",
-                        "cv_fold_predictions.csv",
-                        "cv_summary.csv",
-                        "cv_loss_curve.png",
-                        "cv_fold_variability.png",
-                        "cv_metrics_overview.png",
-                    ],
+                    "saved_files": saved_files,
                 },
                 fp,
                 indent=2,
