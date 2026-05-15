@@ -278,9 +278,27 @@ Conditional fields:
 ```text
 valid_size
 data_filtering.valid
+tuning
 ```
 
 The `metrics` object must match the contents of `metrics.json`.
+
+When tuning is enabled, `run_summary.json` includes:
+
+```json
+{
+  "tuning": {
+    "model": "ridge",
+    "metric": "valid_rmse",
+    "mode": "min",
+    "param_grid_source": "default",
+    "trial_count": 3,
+    "best_config": {},
+    "best_metrics": {},
+    "final_training": "train_plus_valid"
+  }
+}
+```
 
 ## Metrics JSON Schema
 
@@ -310,6 +328,7 @@ Rules:
 - Missing or undefined metrics should be serialized as `null`, not `NaN` or `Infinity`.
 - Test/final evaluation metrics use the raw metric name.
 - Internal CV summaries use `cv_mean_<metric>` and `cv_std_<metric>`.
+- Trainer metrics use raw names; tuning metrics reported to Ray Tune use `valid_` prefixes; long-form aggregated metrics should use `evaluation_set` to distinguish `valid`, `test_fold`, `external_test`, and `cv_summary`.
 - Model hyperparameters learned during fitting may be included only when they are stable and numeric.
 
 Recommended single-task regression metrics:
@@ -366,7 +385,46 @@ macro_rmse
 macro_mae
 macro_r2
 macro_pearson
+masked_rmse
 ```
+
+## Tuning Output Schema
+
+When `tuning.enabled=true`, the run directory also contains:
+
+```text
+grid_search_summary.json
+grid_search_trials.csv
+ray_results/
+ray_tune/<trial>/
+```
+
+`grid_search_summary.json` records the tuning contract:
+
+```json
+{
+  "model": "ridge",
+  "metric": "valid_rmse",
+  "mode": "min",
+  "param_grid_source": "default",
+  "trial_count": 3,
+  "best_config": {},
+  "best_metrics": {
+    "valid_rmse": 0.0
+  },
+  "final_training": "train_plus_valid"
+}
+```
+
+Rules:
+
+- Tuning requires a reader-produced validation set.
+- Trial trainers fit only `DataBundle.train`.
+- Trial selection uses only `DataBundle.valid` metrics.
+- Trial validation metrics are prefixed with `valid_`.
+- Undefined or non-finite trial metrics are omitted from Ray Tune reports.
+- The final tuned model is refit on `train+valid` and evaluated only on `DataBundle.test`.
+- `grid_search_trials.csv` contains Ray's trial result dataframe when available; otherwise it contains a minimal best-trial row with `param_<name>` and `valid_<metric>` columns.
 
 ## CV Fold Metrics Schema
 
@@ -523,6 +581,10 @@ metrics_overview.png
 test_predictions.png
 model_manifest.json
 model_artifact.*
+grid_search_summary.json
+grid_search_trials.csv
+ray_results/
+ray_tune/<trial>/
 ```
 
 Formal project reports may additionally export PDF figures and project-level aggregated CSV files.

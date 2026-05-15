@@ -10,6 +10,15 @@
 
 ## Latest Completed Tasks
 
+- 完成 validation-set Ray Tune 网格搜索合同实现：
+  - 新增 `gs_train/tuning_contracts.py`，集中维护支持 tuning 的模型、默认小网格、默认 selection metric/mode，以及 custom/default grid resolution。
+  - `tuning.enabled=true` 现在要求 reader 产出 `valid`；trial 只用 `train` 训练，只用 `valid` 指标选择，不使用 `test`。
+  - tuned final model 会在 `train+valid` 上重新训练，然后只在 `test` 上做最终评估。
+  - trainer/evaluator 返回 raw metric names；tuning 层统一加 `valid_` 前缀并过滤 `None/NaN/Inf` 指标。
+  - 已覆盖 `lightgbm`、`lightgbm_binary`、`lightgbm_multiclass`、`rrblup`、`gblup`、`ridge`、`elasticnet`、`random_forest`、`mlp`、`gxe_cross_attention`。
+  - GxE multitask metrics 新增 `masked_rmse`，默认 tuning metric 为 `valid_masked_rmse`。
+  - tuning runner 读取数据一次并将同一份 bundle 传入 Ray Tune；空或缺省 `param_grid` 使用默认网格，非空 custom grid 完全覆盖默认。
+  - 新增 tuning 输出：`grid_search_summary.json`、`grid_search_trials.csv`、`ray_results/`、`ray_tune/<trial>/`。
 - 新增经典单任务回归模型支持：
   - `gblup` 使用 `pyrrblup.mixed_solve(y, K=...)`，从训练 genotype 特征构造 genomic relationship matrix，并保留训练集标准化参数用于新样本预测。
   - `ridge` 使用 `sklearn.linear_model.Ridge`。
@@ -19,6 +28,11 @@
   - 四个模型已接入 `ML_MODELS`、`DEFAULT_PARAM_GRID` 和 `ml_trainer_factory`，接口与现有 ML trainer 一致。
   - 新增测试：`tests/test_classical_sklearn_models.py`。
   - GBLUP 测试通过 fake `pyrrblup` 验证必须调用 `mixed_solve(y, K=...)`，不再因基础环境缺少真实 `pyrrblup` 而跳过。
+- 完成第一批 classical 模型网格搜索兼容：
+  - `tune.py` 不再假设所有 CV 结果都有 LightGBM 风格的 `best_iteration`。
+  - `ridge`、`elasticnet`、`random_forest` 可通过 Ray Tune 路径使用内部 CV `rmse` 做 selection metric。
+  - CLI `--model` choices 已补齐 `rrblup/gblup/ridge/elasticnet/random_forest`。
+  - 新增测试覆盖 classical CV metrics without `best_iteration`、best-result 数值提取、CLI classical model override。
 - 查看了 `gs_train.data`、`gs_train.runners`、`gs_train.interfaces`、`gs_train.tune` 和主要模型实现。
 - 查看了参考项目：
   - `/share/org/YZWL/yzbsl_zhangchao/xinzhou/project/rice2k_shujun`
@@ -95,8 +109,8 @@
   - `tune.py` 只保留 `run_grid_search_from_config(data_config=...)`
 - 明确模型 validation 使用语义：
   - 新增 `docs/schemas/model_validation_usage.md`
-  - 当前 LightGBM/MLP/GxE/rrBLUP 主要使用 trainer-internal CV on `data.train`；`DataBundle.valid` 已进入 runner summary，但多数 trainer 尚未消费。
-  - 目标行为：LightGBM/MLP/GxE 使用 `valid` 做最终 early stopping/checkpointing；rrBLUP/GBLUP 仅用于可选比较/报告；Ridge/ElasticNet 用于 alpha/l1-ratio 选择。
+  - 非 tuning `fit()` 路径保留历史内部 CV on `data.train` 行为。
+  - tuning 路径已统一使用 `DataBundle.valid` / `MultitaskGXEDataBundle.valid` 做模型选择，并在 `train+valid` 上做 final refit。
 - 在隔离 worktree 中实现 prebuilt multi-task GxE reader 与 runner 接线：
   - branch: `feature/multitask-prebuilt`
   - worktree: `/share/org/YZWL/yzbsl_zhangchao/xinzhou/gs_train/.worktrees/multitask-prebuilt`
@@ -165,7 +179,7 @@ queue,cpus,memory_gb_limit,gpu_count,resource_reason,random_seed,status
   - 训练任务通过 `heldout_cv_fold` 决定当前 test/evaluation fold
   - `external_test` 样本不进入 internal CV train/valid/test 选择
   - `DataBundle` 支持可选 `valid`，runner summary 已记录 validation set 规模和过滤统计。
-  - 现有 trainer 暂未统一消费 `valid`；后续需按模型族明确用途。
+  - Ray Tune 路径已统一消费 `valid` 做 selection；非 tuning 路径保留各 trainer 历史内部 CV 行为。
 - 主线 validation 策略：
   - 推荐 `validation.method=random`
   - `test = cv_fold == heldout_cv_fold`
@@ -177,11 +191,9 @@ queue,cpus,memory_gb_limit,gpu_count,resource_reason,random_seed,status
   - rrBLUP/GBLUP/Ridge/ElasticNet 可使用相同 train/valid/test 结构做 `cv_eval`、模型选择和最终评估。
   - 外部测试集始终与训练、验证、内部 CV evaluation 隔离。
 - 当前 trainer validation 事实：
-  - LightGBM regression/classification：内部 GroupKFold on `data.train` 用于 early stopping 和 best_iteration；最终评估在 `data.test`。
-  - MLP/GxE：内部 GroupKFold on `data.train` 用于 early stopping/best_epoch；最终评估在 `data.test`。
-  - rrBLUP：内部 GroupKFold on `data.train` 用于稳定性和方差/惩罚参数报告；最终评估在 `data.test`。
-  - GBLUP/Ridge/ElasticNet/RandomForest：内部 GroupKFold on `data.train` 用于稳定性指标，最终模型在全量 `data.train` 上拟合并评估 `data.test`。
-  - `DataBundle.valid` 当前可记录但尚未被上述 trainer 统一消费。
+  - 非 tuning `fit()` 路径：LightGBM/MLP/GxE/rrBLUP/GBLUP/Ridge/ElasticNet/RandomForest 仍主要使用 trainer-internal CV on `data.train`，最终评估在 `data.test`。
+  - tuning 路径：所有注册支持 tuning 的模型实现 `fit_train/evaluate_valid/fit_final`；trial 只训练 `train`、评估 `valid`，final refit 使用 `train+valid` 后评估 `test`。
+  - LightGBM/MLP/GxE 在 tuning trial 中可使用 explicit `valid` 做 monitoring/early stopping；rrBLUP/GBLUP/Ridge/ElasticNet/RandomForest 使用 `valid` 做模型选择/比较，不做 early stopping。
 - GBLUP 实现决策：
   - GBLUP 固定使用 Python import 名 `pyrrblup`；基础环境可注册模型但训练会要求安装依赖。
   - `dl_train` 环境已确认包含 `pyrrblup 1.0.0`。
@@ -224,7 +236,7 @@ queue,cpus,memory_gb_limit,gpu_count,resource_reason,random_seed,status
 
 - `gs_train.data` 仍包含旧多任务 phenotype 构造 helper，后续需要标记弃用或迁出项目层。
 - `gs_train.interfaces.BaseTrainer.fit` 类型依赖 `DataBundle`，未来需要允许 single-task bundle 与 multitask bundle 的清晰协议。
-- `DataBundle.valid` 已能从 reader 进入 runner summary，但 LightGBM、MLP、rrBLUP/GBLUP、Ridge/ElasticNet/RandomForest 等 trainer 尚未形成统一 validation 消费策略。
+- Ray Tune 路径已统一消费 `valid` 做模型选择；普通非 tuning `fit()` 路径是否进一步使用 `valid` 仍需按模型族设计。
 - metrics schema 已有文档基础版，但代码层还没有统一的 metrics/prediction writer 或 schema validator。
 - 当前部分旧 trainer 可能将 `NaN` 写入 JSON；目标 schema 要求缺失或未定义指标写为 `null`，后续需要统一 sanitizer。新增 classical regression trainer 已对自身 `metrics.json` / `model_manifest.json` 做非有限值清洗。
 - manifest runner 已有批量执行主路径，但还没有并行执行、失败重试、任务状态恢复、或项目级 `metrics_long.csv` 聚合器。
@@ -241,19 +253,55 @@ queue,cpus,memory_gb_limit,gpu_count,resource_reason,random_seed,status
   - 当前 runner、tune、trainer、reporting 已依赖 `DataBundle`。
   - reader 和 trainer 仍需要稳定的 `TabularDataset` / `DataBundle` 协议。
 
-## Next Steps
+## TODO / Optimization Backlog
 
-1. 实现 metrics/prediction schema helper：
-   - 统一 `metrics.json`、`cv_fold_metrics.csv`、`cv_summary.csv`、`test_predictions.csv` 的写出规则。
-   - 将 `NaN` / `Infinity` 统一清洗为 JSON `null`。
-   - 为 `metrics_long.csv` 聚合预留标准字段。
-2. 实现项目级或 package-level `metrics_long.csv` 聚合器，用于读取 manifest batch outputs 并汇总所有 task metrics。
-3. 分阶段让 trainer 消费 `DataBundle.valid`：
-   - 先 LightGBM regression/classification。
-   - 再 MLP/GxE final validation loader。
-   - rrBLUP/GBLUP/Ridge/ElasticNet 保持 fit/eval 分离，按需输出 `valid_<metric>`。
-4. 继续迁出或标记弃用包内项目特异构造逻辑，保留通用 reader、schema 校验和 `DataBundle` / `MultitaskGXEDataBundle`。
-5. 为 reader、manifest runner 和 metrics schema 添加更多小型单元测试。
+### P1 - Training Output Consistency
+
+- 实现统一 artifact / metrics writer，例如 `gs_train/artifacts.py`：
+  - 统一写出 `metrics.json`、`model_manifest.json`、`test_predictions.csv`、`cv_fold_metrics.csv`、`cv_summary.csv`、`cv_fold_predictions.csv`。
+  - 将 `NaN` / `Infinity` 统一清洗为 JSON `null`，并默认使用 `allow_nan=False`。
+  - 统一记录 saved files、model params、feature names、sample counts、validation counts。
+  - 让 LightGBM、classification、rrBLUP、MLP、GxE、classical regression trainer 逐步迁移到同一 writer。
+- 决定普通非 tuning `fit()` 是否消费 `DataBundle.valid`：
+  - 当前 tuning 路径已通过 `fit_train/evaluate_valid/fit_final` 使用 `valid`。
+  - 非 tuning 路径仍主要使用 trainer-internal CV；如要改变，需要保持历史输出兼容。
+- 用 model registry 替代 `runners.py` 中不断增长的 `if model_name == ...` 分支：
+  - 保持 lazy import，避免重依赖提前加载。
+  - 将 `ML_MODELS`、`DL_MODELS`、默认 param grid 和 trainer factory 统一到注册表。
+
+### P2 - Batch Experiment Robustness
+
+- 实现 package-level 或 project-level `metrics_long.csv` 聚合器：
+  - 从 manifest batch outputs 读取 `run_summary.json` / `metrics.json`。
+  - 输出字段保持 `phase,comparison_name,evaluation_set,trait,location,label_method,feature_set,model,fold,metric,value`。
+  - 支持区分 `test_fold`、`valid`、`external_test`、`cv_summary`。
+- 增强 manifest runner 的可恢复性：
+  - 已完成任务可 skip。
+  - 每个 task 写机器可读 status / failure reason。
+  - 支持 rerun failed-only。
+  - 记录 elapsed time、final status、input/output paths。
+- 清理旧数据构造边界：
+  - 标记或迁出 `gs_train.data.load_multitask_gxe_data_bundle` 旧 helper。
+  - 保持 `gs_train` 只读训练就绪输入，不添加项目特异 phenotype pivot / VCF 构造逻辑。
+
+### P3 - Performance, Docs, And Examples
+
+- 面向大矩阵性能优化：
+  - parquet 优先，CSV 作为兼容格式。
+  - genotype/features 默认保持 `float32`。
+  - 训练前记录样本数、特征数和粗略内存估算。
+  - 为 RandomForest 默认参数和 `n_jobs` 提供更保守的 HPC 预设。
+  - 明确 GBLUP 的 `n_samples x n_samples` relationship matrix 内存边界。
+- 补充最小示例配置：
+  - `examples/single_task_lightgbm.yaml`
+  - `examples/single_task_gblup.yaml`
+  - `examples/single_task_ridge.yaml`
+  - `examples/manifest_batch.yaml`
+- 持续补测试：
+  - reader schema error tests。
+  - manifest resume/failure tests。
+  - metrics writer JSON null serialization tests。
+  - model registry tests。
 
 ## Important File Paths
 

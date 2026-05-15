@@ -223,6 +223,16 @@ model_manifest.json
 
 `gblup` requires Python import `pyrrblup` and fixedly uses `pyrrblup.mixed_solve(y, K=...)` on a genomic relationship matrix. The reference environment for GBLUP training is `dl_train`, which has `pyrrblup` installed. Ridge, ElasticNet, and RandomForest use scikit-learn.
 
+Current grid-search support:
+
+- Ray Tune grid search uses an explicit validation-set contract.
+- `tuning.enabled=true` requires `DataBundle.valid` or `MultitaskGXEDataBundle.valid`.
+- Each trial trains on `train`, reports `valid_<metric>` metrics from `valid`, and never uses `test`.
+- The best configuration is refit on `train+valid` and evaluated once on `test`.
+- Empty or absent `tuning.param_grid` uses the model default small grid; non-empty custom grids fully override defaults.
+- Supported tuning models: `lightgbm`, `lightgbm_binary`, `lightgbm_multiclass`, `rrblup`, `gblup`, `ridge`, `elasticnet`, `random_forest`, `mlp`, `gxe_cross_attention`.
+- Tuning outputs include `grid_search_summary.json`, `grid_search_trials.csv`, `ray_results/`, and per-trial `ray_tune/<trial>/` directories.
+
 - Stable task fields:
 
 ```text
@@ -251,6 +261,26 @@ reporting.*
 - Manifest execution should merge base YAML defaults with manifest row overrides. Single-run YAML must remain valid without a manifest.
 - Validation behavior should distinguish explicit `DataBundle.valid`, trainer-internal CV folds, heldout outer test folds, and fixed external test samples.
 - Model outputs should be comparable across trait, label method, feature set, model, fold, and evaluation set.
+
+## Development TODO
+
+Priority 1:
+
+- Add a shared artifact/metrics writer so all trainers serialize metrics, manifests, predictions, CV tables, and non-finite values consistently.
+- Keep non-tuning trainer validation behavior documented while future refactors decide whether regular `fit()` should also consume `DataBundle.valid`.
+- Replace growing model factory branches with a lazy model registry that owns model names, default grids, and trainer constructors.
+
+Priority 2:
+
+- Add `metrics_long.csv` aggregation for manifest batch outputs.
+- Make manifest execution resumable with task-level status, skip-completed behavior, failed-only reruns, elapsed time, and machine-readable failure reasons.
+- Deprecate or move old package-level multitask data construction helpers that are not generic readers.
+
+Priority 3:
+
+- Improve large-matrix performance defaults: parquet-first examples, `float32` feature matrices, memory estimates, RandomForest HPC presets, and documented GBLUP relationship-matrix memory limits.
+- Add example YAML configs for LightGBM, GBLUP, Ridge, and manifest batch execution.
+- Expand tests around reader schema failures, manifest resume/failure behavior, JSON null serialization, and the future model registry.
 
 ## Reference Project Context
 

@@ -45,33 +45,31 @@ This is model-level CV performed only on `DataBundle.train`. It estimates stabil
 
 ## Current Code Behavior
 
-Current single-task trainers receive the full `DataBundle`, including optional `DataBundle.valid`, but most trainer implementations still use `data.train` for internal CV and final fitting.
+Non-tuning runs keep the historical trainer behavior: trainers may run internal CV on `DataBundle.train`, fit a final model, and evaluate once on `DataBundle.test`. `DataBundle.valid` is recorded in summaries when present, but it is not used for selecting hyperparameters unless tuning is enabled.
+
+When `tuning.enabled=true`, trials train on `DataBundle.train`, select by `DataBundle.valid` metrics, then final training refits on `train+valid` and evaluates on `DataBundle.test`.
 
 Current behavior by model:
 
-| Model | Current validation behavior | Current test behavior |
-| --- | --- | --- |
-| `lightgbm` | Uses trainer-internal GroupKFold on `data.train` for early stopping and `best_iteration`; does not yet consume `DataBundle.valid` for final fitting. | Evaluates once on `data.test`. |
-| `lightgbm_binary` | Same as LightGBM classification: internal GroupKFold on `data.train` for early stopping and `best_iteration`; does not yet consume `DataBundle.valid`. | Evaluates once on `data.test`. |
-| `lightgbm_multiclass` | Same as LightGBM classification: internal GroupKFold on `data.train` for early stopping and `best_iteration`; does not yet consume `DataBundle.valid`. | Evaluates once on `data.test`. |
-| `mlp` | Uses trainer-internal GroupKFold on `data.train`; internal validation folds drive early stopping and `best_epoch`; final training currently uses `data.train` for `final_max_epochs` without `DataBundle.valid`. | Evaluates once on `data.test`. |
-| `gxe_cross_attention` | `multitask_gxe_prebuilt` reader can supply `MultitaskGXEDataBundle.valid`, but the trainer still uses internal GroupKFold on `data.train`; internal validation folds drive early stopping and `best_epoch`; final training currently uses `data.train` for `final_max_epochs`. | Evaluates once on `data.test`. |
-| `rrblup` | Uses trainer-internal GroupKFold on `data.train` for stability metrics and ridge/variance summaries; does not need early stopping. | Evaluates once on `data.test`. |
-
-Planned or project-level model families:
-
-| Model family | Intended validation behavior |
-| --- | --- |
-| `gblup` | Same split semantics as rrBLUP; validation supports model comparison and stability reporting. |
-| `ridge` | Use `valid` or internal CV for alpha selection; final fold performance is still only `test`. |
-| `elasticnet` | Use `valid` or internal CV for alpha/l1-ratio selection; final fold performance is still only `test`. |
+| Model | Non-tuning behavior | Tuning behavior | Final test behavior |
+| --- | --- | --- | --- |
+| `lightgbm` | Internal GroupKFold on `data.train` estimates `best_iteration`; final model fits `data.train`. | Each trial fits `data.train` and uses `data.valid` for LightGBM early stopping and raw validation `rmse`. | Tuned final fit receives merged `train+valid` and evaluates once on `data.test`. |
+| `lightgbm_binary` | Internal GroupKFold on `data.train` estimates `best_iteration`; final model fits `data.train`. | Each trial fits `data.train` and uses `data.valid` for early stopping and raw validation `f1`. | Tuned final fit receives merged `train+valid` and evaluates once on `data.test`. |
+| `lightgbm_multiclass` | Internal GroupKFold on `data.train` estimates `best_iteration`; final model fits `data.train`. | Each trial fits `data.train` and uses `data.valid` for early stopping and raw validation `f1_macro`. | Tuned final fit receives merged `train+valid` and evaluates once on `data.test`. |
+| `mlp` | Internal GroupKFold on `data.train` drives early stopping and `best_epoch`; final model fits `data.train`. | Each trial fits `data.train` with explicit `data.valid` monitoring and returns raw validation regression metrics. | Tuned final fit receives merged `train+valid` and evaluates once on `data.test`. |
+| `gxe_cross_attention` | Internal GroupKFold on `data.train` drives early stopping and `best_epoch`; final model fits `data.train`. | Each trial fits `data.train` with explicit `data.valid` monitoring and returns raw multitask metrics including `masked_rmse`. | Tuned final fit receives merged `train+valid` and evaluates once on `data.test`. |
+| `rrblup` | Internal GroupKFold on `data.train` reports stability and variance summaries; final model fits `data.train`. | Each trial fits `data.train` and evaluates raw validation regression metrics; validation is for comparison, not early stopping. | Tuned final fit receives merged `train+valid` and evaluates once on `data.test`. |
+| `gblup` | Internal GroupKFold on `data.train` reports stability and variance summaries; final model fits `data.train`. | Each trial fits `data.train` and evaluates raw validation regression metrics; validation is for comparison, not early stopping. | Tuned final fit receives merged `train+valid` and evaluates once on `data.test`. |
+| `ridge` | Internal GroupKFold on `data.train` reports stability metrics; final model fits `data.train`. | Each trial fits `data.train` and evaluates raw validation regression metrics. | Tuned final fit receives merged `train+valid` and evaluates once on `data.test`. |
+| `elasticnet` | Internal GroupKFold on `data.train` reports stability metrics; final model fits `data.train`. | Each trial fits `data.train` and evaluates raw validation regression metrics. | Tuned final fit receives merged `train+valid` and evaluates once on `data.test`. |
+| `random_forest` | Internal GroupKFold on `data.train` reports stability metrics; final model fits `data.train`. | Each trial fits `data.train` and evaluates raw validation regression metrics. | Tuned final fit receives merged `train+valid` and evaluates once on `data.test`. |
 
 ## Target Behavior
 
-Target behavior after trainer refactoring:
+Stable split behavior:
 
 1. `DataBundle.train` is the only split used for model fitting.
-2. `DataBundle.valid`, when present, is used for model selection, early stopping, calibration, or monitoring.
+2. `DataBundle.valid`, when present, is used for tuning model selection, early stopping, calibration, or monitoring.
 3. `DataBundle.test` is reserved for final fold-level evaluation and is never used to choose parameters.
 4. Trainer-internal CV remains allowed, but it must be explicitly reported as internal CV and not confused with the outer heldout fold.
 5. External test remains outside `gs-train` internal CV unless a dedicated external-test evaluation command is implemented.
@@ -87,8 +85,8 @@ Model-specific target:
 | `gxe_cross_attention` | Use `valid` as final validation loader for early stopping/checkpointing when available; otherwise use internal CV best epoch. |
 | `rrblup` | Use `valid` for optional model comparison/reporting; final rrBLUP fit does not need early stopping. |
 | `gblup` | Use `valid` for optional model comparison/reporting; final GBLUP fit does not need early stopping. |
-| `ridge` | Use `valid` for alpha selection when a validation set is provided. |
-| `elasticnet` | Use `valid` for alpha and l1-ratio selection when a validation set is provided. |
+| `ridge` | Use `valid` for alpha selection when tuning is enabled. |
+| `elasticnet` | Use `valid` for alpha and l1-ratio selection when tuning is enabled. |
 
 ## Reporting Rules
 
@@ -109,4 +107,4 @@ validation metrics: valid_<metric>
 external test metrics: external_<metric>
 ```
 
-Until trainer refactoring is complete, `DataBundle.valid` may be present in `run_summary.json` even if a specific trainer does not consume it.
+Trainer/evaluator methods return raw metric names. The Ray Tune layer prefixes validation metrics as `valid_<metric>` for reporting and selection.
