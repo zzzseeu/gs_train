@@ -1,21 +1,28 @@
 from __future__ import annotations
 
 import json
+import math
 from pathlib import Path
+
+
+def _is_finite_number(value) -> bool:
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return False
+    return math.isfinite(float(value))
 
 
 def _best_result_metrics(best_result: dict) -> dict[str, float]:
     return {
         key: float(value)
         for key, value in best_result.items()
-        if key.startswith("valid_") and isinstance(value, int | float) and not isinstance(value, bool)
+        if key.startswith("valid_") and _is_finite_number(value)
     }
 
 
 def _prefix_metrics(metrics: dict, prefix: str) -> dict[str, float]:
     prefixed = {}
     for key, value in metrics.items():
-        if value is None or isinstance(value, bool):
+        if not _is_finite_number(value):
             continue
         prefixed[f"{prefix}_{key}"] = float(value)
     return prefixed

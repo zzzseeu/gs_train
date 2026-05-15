@@ -144,6 +144,12 @@ def test_prefix_metrics_skips_bool_values() -> None:
     }
 
 
+def test_prefix_metrics_skips_non_finite_values() -> None:
+    assert _prefix_metrics({"rmse": 0.5, "pearson": float("nan"), "loss": float("inf")}, "valid") == {
+        "valid_rmse": 0.5,
+    }
+
+
 def test_select_metric_or_raise_reports_available_metrics() -> None:
     with pytest.raises(ValueError, match="Available metrics: valid_mae, valid_rmse"):
         _select_metric_or_raise({"valid_rmse": 1.2, "valid_mae": 0.8}, "valid_pearson")
@@ -209,6 +215,18 @@ def test_best_result_metrics_excludes_bool_values() -> None:
         "valid_mae": 0.7,
         "valid_mae_std": 0.1,
     }
+
+
+def test_best_result_metrics_excludes_non_finite_values() -> None:
+    best_metrics = _best_result_metrics(
+        {
+            "valid_rmse": 1.0,
+            "valid_pearson": float("nan"),
+            "valid_loss": float("inf"),
+        }
+    )
+
+    assert best_metrics == {"valid_rmse": 1.0}
 
 
 def test_run_grid_search_with_data_shuts_down_ray_when_tune_run_fails(
