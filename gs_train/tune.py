@@ -4,49 +4,50 @@ import json
 from pathlib import Path
 
 
+def _best_result_metrics(best_result: dict) -> dict[str, float]:
+    return {
+        key: float(value)
+        for key, value in best_result.items()
+        if isinstance(value, int | float) and not isinstance(value, bool)
+    }
+
+
+def _prefix_metrics(metrics: dict, prefix: str) -> dict[str, float]:
+    return {f"{prefix}_{key}": float(value) for key, value in metrics.items()}
+
+
+def _select_metric_or_raise(metrics: dict[str, float], metric: str) -> float:
+    if metric not in metrics:
+        available = ", ".join(sorted(metrics))
+        raise ValueError(f"Selection metric {metric!r} not found. Available metrics: {available}")
+    return float(metrics[metric])
+
+
+def _default_selection_metric_and_mode(model_name: str) -> tuple[str, str]:
+    if model_name == "lightgbm_binary":
+        return "valid_f1", "max"
+    if model_name == "lightgbm_multiclass":
+        return "valid_f1_macro", "max"
+    return "valid_rmse", "min"
+
+
 def _train_tune_trial(
     config: dict,
     data,
     output_dir_str: str,
     random_state: int,
     trainer_factory,
+    selection_metric: str,
 ) -> None:
     from ray import tune
 
     trial_name = tune.get_context().get_trial_name()
     trial_dir = Path(output_dir_str) / "ray_tune" / trial_name
     trainer = trainer_factory(trial_dir, random_state, config)
-    if hasattr(trainer, "cross_validate"):
-        cv_result = trainer.cross_validate(data, persist_artifacts=False)
-        summary = cv_result["summary"]
-        if "rmse" in summary:
-            metrics = {
-                "rmse": float(summary["rmse"]["mean"]),
-                "rmse_std": float(summary["rmse"]["std"]),
-                "r2": float(summary["r2"]["mean"]),
-                "r2_std": float(summary["r2"]["std"]),
-                "pearson": float(summary["pearson"]["mean"]),
-                "pearson_std": float(summary["pearson"]["std"]),
-                "mae": float(summary["mae"]["mean"]),
-                "mae_std": float(summary["mae"]["std"]),
-                "best_iteration_mean": float(cv_result["best_iteration"]["mean"]),
-                "best_iteration_std": float(cv_result["best_iteration"]["std"]),
-            }
-        else:
-            primary_metric = "f1" if "f1" in summary else "f1_macro"
-            metrics = {
-                "accuracy": float(summary["accuracy"]["mean"]),
-                "accuracy_std": float(summary["accuracy"]["std"]),
-                "log_loss": float(summary["log_loss"]["mean"]),
-                "log_loss_std": float(summary["log_loss"]["std"]),
-                primary_metric: float(summary[primary_metric]["mean"]),
-                f"{primary_metric}_std": float(summary[primary_metric]["std"]),
-                "best_iteration_mean": float(cv_result["best_iteration"]["mean"]),
-                "best_iteration_std": float(cv_result["best_iteration"]["std"]),
-            }
-    else:
-        metrics = trainer.fit(data)
-    tune.report(metrics)
+    trainer.fit_train(data)
+    valid_metrics = _prefix_metrics(trainer.evaluate_valid(data), "valid")
+    _select_metric_or_raise(valid_metrics, selection_metric)
+    tune.report(valid_metrics)
 
 
 def _run_grid_search_with_data(
@@ -56,6 +57,9 @@ def _run_grid_search_with_data(
     param_grid: dict,
     trainer_factory,
     random_state: int,
+    selection_metric: str | None = None,
+    selection_mode: str | None = None,
+    param_grid_source: str | None = None,
     ray_num_cpus: int | None = None,
     ray_num_gpus: int | None = None,
     resources_per_trial: dict | None = None,
@@ -70,6 +74,11 @@ def _run_grid_search_with_data(
 
     output_dir = Path(output_dir).expanduser().resolve()
     output_dir.mkdir(parents=True, exist_ok=True)
+    if selection_metric is None or selection_mode is None:
+        default_metric, default_mode = _default_selection_metric_and_mode(model_name)
+        selection_metric = selection_metric or default_metric
+        selection_mode = selection_mode or default_mode
+    param_grid_source = param_grid_source or "custom"
 
     search_space = {key: tune.grid_search(values) for key, values in param_grid.items()}
     trainable = tune.with_parameters(
@@ -78,6 +87,7 @@ def _run_grid_search_with_data(
         output_dir_str=str(output_dir),
         random_state=random_state,
         trainer_factory=trainer_factory,
+        selection_metric=selection_metric,
     )
 
     if resources_per_trial is None:
@@ -95,54 +105,31 @@ def _run_grid_search_with_data(
         ray_init_kwargs["num_gpus"] = int(ray_num_gpus)
 
     ray.init(**ray_init_kwargs)
-    if model_name == "lightgbm_binary":
-        tune_metric = "f1"
-        tune_mode = "max"
-    elif model_name == "lightgbm_multiclass":
-        tune_metric = "f1_macro"
-        tune_mode = "max"
-    else:
-        tune_metric = "rmse"
-        tune_mode = "min"
 
     analysis = tune.run(
         trainable,
         config=search_space,
-        metric=tune_metric,
-        mode=tune_mode,
+        metric=selection_metric,
+        mode=selection_mode,
         storage_path=(output_dir / "ray_results").as_uri(),
         name=f"{model_name}_grid_search",
         resources_per_trial=resources_per_trial,
         search_alg=search_alg,
         verbose=1,
     )
-    if "rmse" in analysis.best_result:
-        best_result = {
-            "r2": float(analysis.best_result["r2"]),
-            "rmse": float(analysis.best_result["rmse"]),
-            "mae": float(analysis.best_result["mae"]),
-            "pearson": float(analysis.best_result["pearson"]),
-            "rmse_std": float(analysis.best_result["rmse_std"]),
-            "r2_std": float(analysis.best_result["r2_std"]),
-            "pearson_std": float(analysis.best_result["pearson_std"]),
-            "mae_std": float(analysis.best_result["mae_std"]),
-            "best_iteration_mean": float(analysis.best_result["best_iteration_mean"]),
-            "best_iteration_std": float(analysis.best_result["best_iteration_std"]),
-        }
-    else:
-        best_result = {
-            "accuracy": float(analysis.best_result["accuracy"]),
-            "accuracy_std": float(analysis.best_result["accuracy_std"]),
-            "log_loss": float(analysis.best_result["log_loss"]),
-            "log_loss_std": float(analysis.best_result["log_loss_std"]),
-            tune_metric: float(analysis.best_result[tune_metric]),
-            f"{tune_metric}_std": float(analysis.best_result[f"{tune_metric}_std"]),
-            "best_iteration_mean": float(analysis.best_result["best_iteration_mean"]),
-            "best_iteration_std": float(analysis.best_result["best_iteration_std"]),
-        }
-    best_config = analysis.best_config
+    best_result = _best_result_metrics(analysis.best_result)
+    best_config = dict(analysis.best_config)
 
-    summary = {"best_config": best_config, "best_metrics": best_result}
+    summary = {
+        "model": model_name,
+        "metric": selection_metric,
+        "mode": selection_mode,
+        "param_grid_source": param_grid_source,
+        "trial_count": len(analysis.trials) if hasattr(analysis, "trials") else None,
+        "best_config": best_config,
+        "best_metrics": best_result,
+        "final_training": "train_plus_valid",
+    }
     with open(output_dir / "grid_search_summary.json", "w", encoding="utf-8") as fp:
         json.dump(summary, fp, indent=2, ensure_ascii=False)
 
@@ -157,6 +144,9 @@ def run_grid_search_from_config(
     param_grid: dict,
     trainer_factory,
     random_state: int,
+    selection_metric: str | None = None,
+    selection_mode: str | None = None,
+    param_grid_source: str | None = None,
     ray_num_cpus: int | None = None,
     ray_num_gpus: int | None = None,
     resources_per_trial: dict | None = None,
@@ -172,6 +162,9 @@ def run_grid_search_from_config(
         param_grid=param_grid,
         trainer_factory=trainer_factory,
         random_state=random_state,
+        selection_metric=selection_metric,
+        selection_mode=selection_mode,
+        param_grid_source=param_grid_source,
         ray_num_cpus=ray_num_cpus,
         ray_num_gpus=ray_num_gpus,
         resources_per_trial=resources_per_trial,

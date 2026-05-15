@@ -1,5 +1,13 @@
 from pathlib import Path
+import sys
+from types import ModuleType, SimpleNamespace
 
+import pytest
+
+from gs_train.tune import _best_result_metrics
+from gs_train.tune import _prefix_metrics
+from gs_train.tune import _select_metric_or_raise
+from gs_train.tune import _train_tune_trial
 from gs_train.tune import run_grid_search_from_config
 
 
@@ -20,7 +28,7 @@ def test_run_grid_search_from_config_uses_reader_dispatch(monkeypatch, tmp_path:
 
     def fake_run_grid_search_with_data(**kwargs):
         calls["grid_kwargs"] = kwargs
-        return {"best_config": {"alpha": 1}, "best_metrics": {"rmse": 0.0}}
+        return {"best_config": {"alpha": 1}, "best_metrics": {"valid_rmse": 0.0}}
 
     monkeypatch.setattr("gs_train.readers.read_data_bundle", fake_read_data_bundle)
     monkeypatch.setattr("gs_train.tune._run_grid_search_with_data", fake_run_grid_search_with_data)
@@ -32,9 +40,85 @@ def test_run_grid_search_from_config_uses_reader_dispatch(monkeypatch, tmp_path:
         param_grid={"alpha": [1]},
         trainer_factory=lambda output_dir, seed, params: None,
         random_state=11,
+        selection_metric="valid_rmse",
+        selection_mode="min",
+        param_grid_source="custom",
     )
 
     assert calls["data_config"] is data_config
     assert calls["grid_kwargs"]["data"] is sentinel_data
     assert calls["grid_kwargs"]["model_name"] == "fake_model"
+    assert calls["grid_kwargs"]["selection_metric"] == "valid_rmse"
+    assert calls["grid_kwargs"]["selection_mode"] == "min"
+    assert calls["grid_kwargs"]["param_grid_source"] == "custom"
     assert result["best_config"] == {"alpha": 1}
+
+
+def test_prefix_metrics_adds_valid_prefix() -> None:
+    assert _prefix_metrics({"rmse": 1.2, "mae": 0.8}, "valid") == {
+        "valid_rmse": 1.2,
+        "valid_mae": 0.8,
+    }
+
+
+def test_select_metric_or_raise_reports_available_metrics() -> None:
+    with pytest.raises(ValueError, match="Available metrics: valid_mae, valid_rmse"):
+        _select_metric_or_raise({"valid_rmse": 1.2, "valid_mae": 0.8}, "valid_pearson")
+
+
+def test_train_tune_trial_uses_fit_train_and_evaluate_valid(
+    monkeypatch,
+    tmp_path: Path,
+) -> None:
+    reports = []
+    calls = []
+
+    fake_tune = ModuleType("ray.tune")
+    fake_tune.get_context = lambda: SimpleNamespace(get_trial_name=lambda: "trial_ridge")
+    fake_tune.report = lambda metrics: reports.append(metrics)
+    fake_ray = ModuleType("ray")
+    fake_ray.tune = fake_tune
+    monkeypatch.setitem(sys.modules, "ray", fake_ray)
+    monkeypatch.setitem(sys.modules, "ray.tune", fake_tune)
+
+    class FakeTrainer:
+        def __init__(self, output_dir, random_state, config) -> None:
+            calls.append(("init", output_dir, random_state, config))
+
+        def fit_train(self, data) -> None:
+            calls.append(("fit_train", data))
+
+        def evaluate_valid(self, data) -> dict:
+            calls.append(("evaluate_valid", data))
+            return {"rmse": 1.25, "mae": 0.9}
+
+    data = object()
+    _train_tune_trial(
+        config={"alpha": 1.0},
+        data=data,
+        output_dir_str=str(tmp_path),
+        random_state=7,
+        trainer_factory=lambda output_dir, seed, params: FakeTrainer(output_dir, seed, params),
+        selection_metric="valid_rmse",
+    )
+
+    assert calls[1:] == [("fit_train", data), ("evaluate_valid", data)]
+    assert reports == [{"valid_rmse": 1.25, "valid_mae": 0.9}]
+
+
+def test_best_result_metrics_excludes_bool_values() -> None:
+    best_metrics = _best_result_metrics(
+        {
+            "valid_rmse": 1.0,
+            "valid_mae": 0.7,
+            "training_iteration": 3,
+            "done": True,
+            "trial_id": "abc",
+        }
+    )
+
+    assert best_metrics == {
+        "valid_rmse": 1.0,
+        "valid_mae": 0.7,
+        "training_iteration": 3.0,
+    }
