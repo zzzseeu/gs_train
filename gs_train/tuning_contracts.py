@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import copy
 from dataclasses import dataclass
 from typing import Literal
 
@@ -119,8 +120,8 @@ def get_tuning_spec(model_name: str) -> TuningSpec:
 
 def resolve_param_grid(model_name: str, tuning_config: dict) -> tuple[dict, str]:
     if "param_grid" in tuning_config:
-        return dict(tuning_config["param_grid"]), "custom"
-    return dict(get_tuning_spec(model_name).default_param_grid), "default"
+        return copy.deepcopy(tuning_config["param_grid"]), "custom"
+    return copy.deepcopy(get_tuning_spec(model_name).default_param_grid), "default"
 
 
 def resolve_selection_metric(model_name: str, tuning_config: dict) -> tuple[str, str]:

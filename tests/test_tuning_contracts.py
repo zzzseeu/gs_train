@@ -64,6 +64,22 @@ def test_resolve_param_grid_allows_explicit_empty_custom_grid() -> None:
     assert grid == {}
 
 
+def test_resolve_param_grid_returns_deep_copy_of_default_grid() -> None:
+    grid, _ = resolve_param_grid("ridge", {})
+    grid["alpha"].append(999.0)
+
+    repeated, _ = resolve_param_grid("ridge", {})
+    assert repeated == {"alpha": [0.1, 1.0, 10.0]}
+
+
+def test_resolve_param_grid_returns_deep_copy_of_custom_grid() -> None:
+    custom = {"param_grid": {"alpha": [1.0]}}
+    grid, _ = resolve_param_grid("ridge", custom)
+    grid["alpha"].append(2.0)
+
+    assert custom == {"param_grid": {"alpha": [1.0]}}
+
+
 def test_resolve_selection_metric_accepts_user_override() -> None:
     metric, mode = resolve_selection_metric(
         "ridge",
