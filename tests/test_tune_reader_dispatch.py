@@ -132,6 +132,18 @@ def test_prefix_metrics_adds_valid_prefix() -> None:
     }
 
 
+def test_prefix_metrics_skips_none_values() -> None:
+    assert _prefix_metrics({"macro_rmse": 0.5, "macro_pearson": None}, "valid") == {
+        "valid_macro_rmse": 0.5,
+    }
+
+
+def test_prefix_metrics_skips_bool_values() -> None:
+    assert _prefix_metrics({"rmse": 0.5, "done": True}, "valid") == {
+        "valid_rmse": 0.5,
+    }
+
+
 def test_select_metric_or_raise_reports_available_metrics() -> None:
     with pytest.raises(ValueError, match="Available metrics: valid_mae, valid_rmse"):
         _select_metric_or_raise({"valid_rmse": 1.2, "valid_mae": 0.8}, "valid_pearson")

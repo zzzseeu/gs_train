@@ -13,7 +13,12 @@ def _best_result_metrics(best_result: dict) -> dict[str, float]:
 
 
 def _prefix_metrics(metrics: dict, prefix: str) -> dict[str, float]:
-    return {f"{prefix}_{key}": float(value) for key, value in metrics.items()}
+    prefixed = {}
+    for key, value in metrics.items():
+        if value is None or isinstance(value, bool):
+            continue
+        prefixed[f"{prefix}_{key}"] = float(value)
+    return prefixed
 
 
 def _select_metric_or_raise(metrics: dict[str, float], metric: str) -> float:
