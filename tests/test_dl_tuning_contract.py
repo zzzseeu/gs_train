@@ -81,8 +81,23 @@ def test_gxe_tuning_methods_return_raw_masked_valid_metrics(monkeypatch, tmp_pat
     trainer.fit_train(data)
     metrics = trainer.evaluate_valid(data)
 
-    assert "macro_rmse" in metrics or "masked_rmse" in metrics
+    assert metrics["masked_rmse"] == pytest.approx(0.0)
+    assert "macro_rmse" in metrics
     assert "valid_masked_rmse" not in metrics
+
+
+def test_gxe_metrics_include_global_masked_rmse():
+    from gs_train.models.gxe_cross_attention import multitask_regression_metrics
+
+    metrics = multitask_regression_metrics(
+        y_true=np.asarray([[0.0, 0.0], [0.0, 0.0]], dtype=np.float32),
+        y_pred=np.asarray([[3.0, 0.0], [0.0, 4.0]], dtype=np.float32),
+        mask=np.asarray([[1.0, 0.0], [0.0, 1.0]], dtype=np.float32),
+        traits=["ETN", "SPY"],
+    )
+
+    assert metrics["masked_rmse"] == pytest.approx(np.sqrt((9.0 + 16.0) / 2.0))
+    assert metrics["macro_rmse"] == pytest.approx((3.0 + 4.0) / 2.0)
 
 
 def test_gxe_fit_final_writes_test_artifacts(monkeypatch, tmp_path):
@@ -102,6 +117,7 @@ def test_gxe_fit_final_writes_test_artifacts(monkeypatch, tmp_path):
 
     metrics = trainer.fit_final(data)
 
-    assert "macro_rmse" in metrics or "masked_rmse" in metrics
+    assert metrics["masked_rmse"] == pytest.approx(0.0)
+    assert "macro_rmse" in metrics
     assert (tmp_path / "test_predictions.csv").exists()
     assert (tmp_path / "metrics.json").exists()

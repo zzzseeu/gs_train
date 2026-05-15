@@ -66,6 +66,12 @@ def multitask_regression_metrics(
     mask = np.asarray(mask, dtype=np.float64)
 
     metrics: dict[str, float | None] = {}
+    observed_mask = mask > 0
+    if observed_mask.any():
+        observed_errors = y_pred[observed_mask] - y_true[observed_mask]
+        metrics["masked_rmse"] = float(np.sqrt(np.mean(observed_errors**2)))
+    else:
+        metrics["masked_rmse"] = None
     macro_values: dict[str, list[float]] = {"rmse": [], "mae": [], "r2": [], "pearson": []}
     for idx, trait in enumerate(traits):
         observed = mask[:, idx] > 0
