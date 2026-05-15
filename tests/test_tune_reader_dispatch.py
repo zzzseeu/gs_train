@@ -1,4 +1,5 @@
 from pathlib import Path
+import json
 import sys
 from types import ModuleType, SimpleNamespace
 
@@ -227,6 +228,70 @@ def test_best_result_metrics_excludes_non_finite_values() -> None:
     )
 
     assert best_metrics == {"valid_rmse": 1.0}
+
+
+def test_grid_search_summary_includes_contract_fields_and_trials_csv(
+    monkeypatch,
+    tmp_path: Path,
+) -> None:
+    class FakeAnalysis:
+        best_result = {"valid_rmse": 0.3, "done": True}
+        best_config = {"alpha": 1.0}
+        trials = [object(), object()]
+
+    shutdown_calls = []
+
+    fake_tune = ModuleType("ray.tune")
+    fake_tune.grid_search = lambda values: values
+    fake_tune.with_parameters = lambda trainable, **kwargs: trainable
+    fake_tune.run = lambda *args, **kwargs: FakeAnalysis()
+
+    fake_ray = ModuleType("ray")
+    fake_ray.tune = fake_tune
+    fake_ray.init = lambda **kwargs: None
+    fake_ray.shutdown = lambda: shutdown_calls.append("shutdown")
+
+    fake_basic_variant = ModuleType("ray.tune.search.basic_variant")
+
+    class FakeBasicVariantGenerator:
+        def __init__(self, **kwargs) -> None:
+            self.kwargs = kwargs
+
+    fake_basic_variant.BasicVariantGenerator = FakeBasicVariantGenerator
+
+    monkeypatch.setitem(sys.modules, "ray", fake_ray)
+    monkeypatch.setitem(sys.modules, "ray.tune", fake_tune)
+    monkeypatch.setitem(sys.modules, "ray.tune.search.basic_variant", fake_basic_variant)
+
+    summary = _run_grid_search_with_data(
+        model_name="ridge",
+        data=object(),
+        output_dir=tmp_path,
+        param_grid={"alpha": [1.0]},
+        trainer_factory=lambda output_dir, seed, params: None,
+        random_state=1,
+        selection_metric="valid_rmse",
+        selection_mode="min",
+        param_grid_source="default",
+    )
+
+    written = json.loads((tmp_path / "grid_search_summary.json").read_text(encoding="utf-8"))
+    trials_csv = (tmp_path / "grid_search_trials.csv").read_text(encoding="utf-8")
+
+    assert summary == {
+        "model": "ridge",
+        "metric": "valid_rmse",
+        "mode": "min",
+        "param_grid_source": "default",
+        "trial_count": 2,
+        "best_config": {"alpha": 1.0},
+        "best_metrics": {"valid_rmse": 0.3},
+        "final_training": "train_plus_valid",
+    }
+    assert written == summary
+    assert "param_alpha,valid_rmse" in trials_csv
+    assert "1.0,0.3" in trials_csv
+    assert shutdown_calls == ["shutdown"]
 
 
 def test_run_grid_search_with_data_shuts_down_ray_when_tune_run_fails(

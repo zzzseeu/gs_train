@@ -4,6 +4,8 @@ import json
 import math
 from pathlib import Path
 
+import pandas as pd
+
 
 def _is_finite_number(value) -> bool:
     if isinstance(value, bool) or not isinstance(value, int | float):
@@ -33,6 +35,17 @@ def _select_metric_or_raise(metrics: dict[str, float], metric: str) -> float:
         available = ", ".join(sorted(metrics))
         raise ValueError(f"Selection metric {metric!r} not found. Available metrics: {available}")
     return float(metrics[metric])
+
+
+def _write_grid_search_trials_csv(analysis, output_dir: Path, best_config: dict, best_metrics: dict[str, float]) -> None:
+    results_df = getattr(analysis, "results_df", None)
+    if results_df is not None:
+        results_df.to_csv(output_dir / "grid_search_trials.csv", index=False)
+        return
+
+    row = {f"param_{key}": value for key, value in best_config.items()}
+    row.update(best_metrics)
+    pd.DataFrame([row]).to_csv(output_dir / "grid_search_trials.csv", index=False)
 
 
 def _train_tune_trial(
@@ -130,6 +143,7 @@ def _run_grid_search_with_data(
             "best_metrics": best_result,
             "final_training": "train_plus_valid",
         }
+        _write_grid_search_trials_csv(analysis, output_dir, best_config, best_result)
         with open(output_dir / "grid_search_summary.json", "w", encoding="utf-8") as fp:
             json.dump(summary, fp, indent=2, ensure_ascii=False)
     finally:

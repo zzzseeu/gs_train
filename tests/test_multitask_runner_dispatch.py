@@ -93,3 +93,58 @@ def test_multitask_regression_uses_reader_dispatch(monkeypatch, tmp_path: Path) 
     assert summary["genotype_feature_dim"] == 2
     assert summary["environment_feature_dim"] == 1
     assert summary["trait_count"] == 2
+
+
+def test_multitask_tuning_uses_valid_and_final_train_valid(monkeypatch, tmp_path: Path) -> None:
+    calls = {}
+    data = MultitaskGXEDataBundle(
+        train=make_multitask_dataset(["s1", "s2"]),
+        valid=make_multitask_dataset(["s3"]),
+        test=make_multitask_dataset(["s4"]),
+    )
+    monkeypatch.setattr("gs_train.readers.read_data_bundle", lambda config: data)
+
+    def fake_grid_search(**kwargs):
+        calls["grid"] = kwargs
+        return {"best_config": {"hidden_dim": 64}, "best_metrics": {"valid_masked_rmse": 0.5}}
+
+    monkeypatch.setattr("gs_train.tune.run_grid_search_with_data", fake_grid_search)
+
+    class FakeTrainer:
+        def __init__(self, output_dir, seed, params) -> None:
+            calls["params"] = params
+
+        def fit_final(self, final_data):
+            calls["final_train_samples"] = final_data.train.samples.tolist()
+            calls["final_valid"] = final_data.valid
+            return {"masked_rmse": 0.4}
+
+    monkeypatch.setattr("gs_train.runners.trainer_factory_by_task", lambda task_type, model_name: FakeTrainer)
+
+    summary = run_from_config(
+        {
+            "task": {"type": "dl", "model": "gxe_cross_attention", "objective": "multitask_regression"},
+            "data": {
+                "format": "multitask_gxe_prebuilt",
+                "genotype_features": "genotype.csv",
+                "phenotype_table": "phenotype.csv",
+                "splits": "splits.csv",
+                "heldout_cv_fold": 1,
+                "traits": ["ETN", "SPY"],
+                "environment_columns": ["loc_A"],
+            },
+            "model": {"params": {}},
+            "tuning": {"enabled": True},
+            "runtime": {"seed": 7},
+            "output": {"dir": str(tmp_path / "run")},
+        }
+    )
+
+    assert calls["grid"]["data"] is data
+    assert calls["grid"]["selection_metric"] == "valid_masked_rmse"
+    assert calls["grid"]["selection_mode"] == "min"
+    assert calls["params"] == {"hidden_dim": 64}
+    assert calls["final_train_samples"] == ["s1", "s2", "s3"]
+    assert calls["final_valid"] is None
+    assert summary["metrics"] == {"masked_rmse": 0.4}
+    assert summary["tuning"]["best_metrics"] == {"valid_masked_rmse": 0.5}
