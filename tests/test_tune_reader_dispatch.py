@@ -54,6 +54,76 @@ def test_run_grid_search_from_config_uses_reader_dispatch(monkeypatch, tmp_path:
     assert result["best_config"] == {"alpha": 1}
 
 
+def test_run_grid_search_from_config_requires_selection_contract(
+    monkeypatch,
+    tmp_path: Path,
+) -> None:
+    monkeypatch.setattr("gs_train.readers.read_data_bundle", lambda config: object())
+    monkeypatch.setattr(
+        "gs_train.tune._run_grid_search_with_data",
+        lambda **kwargs: {"best_config": {}, "best_metrics": {}},
+    )
+
+    with pytest.raises(TypeError):
+        run_grid_search_from_config(
+            model_name="fake_model",
+            data_config={},
+            output_dir=tmp_path,
+            param_grid={"alpha": [1]},
+            trainer_factory=lambda output_dir, seed, params: None,
+            random_state=11,
+        )
+
+
+def test_run_grid_search_from_config_forwards_gxe_selection_metric(
+    monkeypatch,
+    tmp_path: Path,
+) -> None:
+    calls = {}
+    data_config = {
+        "format": "prebuilt_multitask_gxe",
+        "phenotypes": "phenotypes.csv",
+        "genotypes": "genotypes.csv",
+        "splits": "sample_splits.csv",
+        "heldout_cv_fold": 1,
+    }
+    sentinel_data = object()
+
+    def fake_read_data_bundle(config: dict):
+        calls["data_config"] = config
+        return sentinel_data
+
+    def fake_run_grid_search_with_data(**kwargs):
+        calls["grid_kwargs"] = kwargs
+        return {
+            "best_config": {"learning_rate": 0.001},
+            "best_metrics": {"valid_masked_rmse": 0.0},
+        }
+
+    monkeypatch.setattr("gs_train.readers.read_data_bundle", fake_read_data_bundle)
+    monkeypatch.setattr("gs_train.tune._run_grid_search_with_data", fake_run_grid_search_with_data)
+
+    result = run_grid_search_from_config(
+        model_name="gxe_cross_attention",
+        data_config=data_config,
+        output_dir=tmp_path,
+        param_grid={"learning_rate": [0.001]},
+        trainer_factory=lambda output_dir, seed, params: None,
+        random_state=11,
+        selection_metric="valid_masked_rmse",
+        selection_mode="min",
+        param_grid_source="default",
+    )
+
+    assert calls["data_config"] is data_config
+    assert calls["grid_kwargs"]["data"] is sentinel_data
+    assert calls["grid_kwargs"]["model_name"] == "gxe_cross_attention"
+    assert calls["grid_kwargs"]["selection_metric"] == "valid_masked_rmse"
+    assert calls["grid_kwargs"]["selection_mode"] == "min"
+    assert calls["grid_kwargs"]["param_grid_source"] == "default"
+    assert result["best_config"] == {"learning_rate": 0.001}
+
+
 def test_prefix_metrics_adds_valid_prefix() -> None:
     assert _prefix_metrics({"rmse": 1.2, "mae": 0.8}, "valid") == {
         "valid_rmse": 1.2,

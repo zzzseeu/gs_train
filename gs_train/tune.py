@@ -23,14 +23,6 @@ def _select_metric_or_raise(metrics: dict[str, float], metric: str) -> float:
     return float(metrics[metric])
 
 
-def _default_selection_metric_and_mode(model_name: str) -> tuple[str, str]:
-    if model_name == "lightgbm_binary":
-        return "valid_f1", "max"
-    if model_name == "lightgbm_multiclass":
-        return "valid_f1_macro", "max"
-    return "valid_rmse", "min"
-
-
 def _train_tune_trial(
     config: dict,
     data,
@@ -57,9 +49,9 @@ def _run_grid_search_with_data(
     param_grid: dict,
     trainer_factory,
     random_state: int,
-    selection_metric: str | None = None,
-    selection_mode: str | None = None,
-    param_grid_source: str | None = None,
+    selection_metric: str,
+    selection_mode: str,
+    param_grid_source: str,
     ray_num_cpus: int | None = None,
     ray_num_gpus: int | None = None,
     resources_per_trial: dict | None = None,
@@ -74,11 +66,6 @@ def _run_grid_search_with_data(
 
     output_dir = Path(output_dir).expanduser().resolve()
     output_dir.mkdir(parents=True, exist_ok=True)
-    if selection_metric is None or selection_mode is None:
-        default_metric, default_mode = _default_selection_metric_and_mode(model_name)
-        selection_metric = selection_metric or default_metric
-        selection_mode = selection_mode or default_mode
-    param_grid_source = param_grid_source or "custom"
 
     search_space = {key: tune.grid_search(values) for key, values in param_grid.items()}
     trainable = tune.with_parameters(
@@ -144,9 +131,9 @@ def run_grid_search_from_config(
     param_grid: dict,
     trainer_factory,
     random_state: int,
-    selection_metric: str | None = None,
-    selection_mode: str | None = None,
-    param_grid_source: str | None = None,
+    selection_metric: str,
+    selection_mode: str,
+    param_grid_source: str,
     ray_num_cpus: int | None = None,
     ray_num_gpus: int | None = None,
     resources_per_trial: dict | None = None,
