@@ -360,6 +360,20 @@ class ClassicalRegressorTrainer(MachineLearningTrainer):
 
         with (self.output_dir / "metrics.json").open("w", encoding="utf-8") as fp:
             json.dump(_json_ready(metrics), fp, indent=2, ensure_ascii=False, allow_nan=False)
+        saved_file_candidates = [
+            "model.joblib",
+            "feature_importance.csv",
+            "metrics.json",
+            "metrics_overview.png",
+            "test_predictions.csv",
+            "test_predictions.png",
+            "cv_fold_metrics.csv",
+            "cv_summary.csv",
+            "cv_metrics_overview.png",
+            "cv_fold_variability.png",
+            "cv_fold_predictions.csv",
+        ]
+        saved_files = [name for name in saved_file_candidates if (self.output_dir / name).exists()]
         with (self.output_dir / "model_manifest.json").open("w", encoding="utf-8") as fp:
             json.dump(
                 _json_ready(
@@ -368,19 +382,7 @@ class ClassicalRegressorTrainer(MachineLearningTrainer):
                         "feature_names": data.train.feature_names,
                         "cv_folds": self.cv_folds,
                         "params": self.params,
-                        "saved_files": [
-                            "model.joblib",
-                            "feature_importance.csv",
-                            "metrics.json",
-                            "metrics_overview.png",
-                            "test_predictions.csv",
-                            "test_predictions.png",
-                            "cv_fold_metrics.csv",
-                            "cv_summary.csv",
-                            "cv_metrics_overview.png",
-                            "cv_fold_variability.png",
-                            "cv_fold_predictions.csv",
-                        ],
+                        "saved_files": saved_files,
                     }
                 ),
                 fp,

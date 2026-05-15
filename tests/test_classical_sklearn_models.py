@@ -195,3 +195,10 @@ def test_classical_regressor_fit_final_writes_test_artifacts_after_train_valid_m
     assert "rmse" in metrics
     assert (tmp_path / f"{model_name}_final" / "test_predictions.csv").exists()
     assert (tmp_path / f"{model_name}_final" / "metrics.json").exists()
+
+    manifest = json.loads(
+        (tmp_path / f"{model_name}_final" / "model_manifest.json").read_text(encoding="utf-8")
+    )
+    assert "metrics.json" in manifest["saved_files"]
+    assert "test_predictions.csv" in manifest["saved_files"]
+    assert "cv_fold_metrics.csv" not in manifest["saved_files"]
