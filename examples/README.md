@@ -1,20 +1,20 @@
-# gs-train Examples
+# BioTrainKit Examples
 
-本目录提供最小可读示例，用于展示 `gs-train` 的主要用法。示例数据是 toy 数据，只用于验证配置结构和输出文件，不代表真实 GS 实验规模。
+本目录提供最小可读示例，用于展示 BioTrainKit 的主要用法。示例数据是 toy 数据，只用于验证配置结构和输出文件，不代表真实 GS 实验规模。
 
 从仓库根目录运行：
 
 ```bash
-gs-train --config examples/single_task_ridge.yaml
-gs-train --config examples/single_task_lightgbm_tuning.yaml
-gs-train --config examples/manifest_base.yaml --manifest examples/task_manifest.csv --output-dir runs/examples/batch
+biotrainkit --config examples/single_task_ridge.yaml
+biotrainkit --config examples/single_task_lightgbm_tuning.yaml
+biotrainkit --config examples/manifest_base.yaml --manifest examples/task_manifest.csv --output-dir runs/examples/batch
 ```
 
 深度学习和 GxE 示例需要额外依赖：
 
 ```bash
 pip install -e ".[dl,tune]"
-gs-train --config examples/multitask_gxe_tuning.yaml
+biotrainkit --config examples/multitask_gxe_tuning.yaml
 ```
 
 ## 文件说明

@@ -24,9 +24,9 @@ except ImportError:  # pragma: no cover - compatibility with older scikit-learn
     StratifiedGroupKFold = None
 from sklearn.preprocessing import LabelEncoder
 
-from gs_train.data import DataBundle
-from gs_train.interfaces import MachineLearningTrainer
-from gs_train.plotting import (
+from biotrainkit.data import DataBundle
+from biotrainkit.interfaces import MachineLearningTrainer
+from biotrainkit.plotting import (
     plot_cv_metric_summary,
     plot_fold_variability,
     plot_loss_curves,

@@ -3,8 +3,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from gs_train.data import MultitaskGXEDataBundle, MultitaskGXEDataset
-from gs_train.runners import run_from_config
+from biotrainkit.data import MultitaskGXEDataBundle, MultitaskGXEDataset
+from biotrainkit.runners import run_from_config
 
 
 def make_multitask_dataset(sample_ids: list[str]) -> MultitaskGXEDataset:
@@ -61,8 +61,8 @@ def test_multitask_regression_uses_reader_dispatch(monkeypatch, tmp_path: Path) 
         assert model_name == "gxe_cross_attention"
         return lambda output_dir, seed, params: FakeTrainer(output_dir, seed, params)
 
-    monkeypatch.setattr("gs_train.readers.read_data_bundle", fake_read_data_bundle)
-    monkeypatch.setattr("gs_train.runners.trainer_factory_by_task", fake_trainer_factory)
+    monkeypatch.setattr("biotrainkit.readers.read_data_bundle", fake_read_data_bundle)
+    monkeypatch.setattr("biotrainkit.runners.trainer_factory_by_task", fake_trainer_factory)
 
     data_config = {
         "format": "multitask_gxe_prebuilt",
@@ -102,13 +102,13 @@ def test_multitask_tuning_uses_valid_and_final_train_valid(monkeypatch, tmp_path
         valid=make_multitask_dataset(["s3"]),
         test=make_multitask_dataset(["s4"]),
     )
-    monkeypatch.setattr("gs_train.readers.read_data_bundle", lambda config: data)
+    monkeypatch.setattr("biotrainkit.readers.read_data_bundle", lambda config: data)
 
     def fake_grid_search(**kwargs):
         calls["grid"] = kwargs
         return {"best_config": {"hidden_dim": 64}, "best_metrics": {"valid_masked_rmse": 0.5}}
 
-    monkeypatch.setattr("gs_train.tune.run_grid_search_with_data", fake_grid_search)
+    monkeypatch.setattr("biotrainkit.tune.run_grid_search_with_data", fake_grid_search)
 
     class FakeTrainer:
         def __init__(self, output_dir, seed, params) -> None:
@@ -119,7 +119,7 @@ def test_multitask_tuning_uses_valid_and_final_train_valid(monkeypatch, tmp_path
             calls["final_valid"] = final_data.valid
             return {"masked_rmse": 0.4}
 
-    monkeypatch.setattr("gs_train.runners.trainer_factory_by_task", lambda task_type, model_name: FakeTrainer)
+    monkeypatch.setattr("biotrainkit.runners.trainer_factory_by_task", lambda task_type, model_name: FakeTrainer)
 
     summary = run_from_config(
         {

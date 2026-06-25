@@ -2,7 +2,7 @@
 
 ## Purpose
 
-This document defines how `train`, `valid`, internal CV folds, and `test` should be interpreted by each model family in `gs-train`.
+This document defines how `train`, `valid`, internal CV folds, and `test` should be interpreted by each model family in `biotrainkit`.
 
 ## Split Concepts
 
@@ -72,7 +72,7 @@ Stable split behavior:
 2. `DataBundle.valid`, when present, is used for tuning model selection, early stopping, calibration, or monitoring.
 3. `DataBundle.test` is reserved for final fold-level evaluation and is never used to choose parameters.
 4. Trainer-internal CV remains allowed, but it must be explicitly reported as internal CV and not confused with the outer heldout fold.
-5. External test remains outside `gs-train` internal CV unless a dedicated external-test evaluation command is implemented.
+5. External test remains outside `biotrainkit` internal CV unless a dedicated external-test evaluation command is implemented.
 
 Model-specific target:
 

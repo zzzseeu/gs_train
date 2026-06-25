@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from gs_train.runners import run_manifest_from_config
+from biotrainkit.runners import run_manifest_from_config
 
 
 def test_run_manifest_from_config_maps_rows_to_training_configs(monkeypatch, tmp_path: Path) -> None:
@@ -62,7 +62,7 @@ def test_run_manifest_from_config_maps_rows_to_training_configs(monkeypatch, tmp
             "test_size": 2,
         }
 
-    monkeypatch.setattr("gs_train.runners.run_from_config", fake_run_from_config)
+    monkeypatch.setattr("biotrainkit.runners.run_from_config", fake_run_from_config)
 
     result = run_manifest_from_config(
         base_config=base_config,
@@ -110,7 +110,7 @@ def test_run_manifest_from_config_can_select_task_ids(monkeypatch, tmp_path: Pat
         calls.append(config["manifest_task"]["task_id"])
         return {"metrics": {}}
 
-    monkeypatch.setattr("gs_train.runners.run_from_config", fake_run_from_config)
+    monkeypatch.setattr("biotrainkit.runners.run_from_config", fake_run_from_config)
 
     run_manifest_from_config(
         base_config={
@@ -145,7 +145,7 @@ def test_run_manifest_from_config_manifest_paths_override_base_data_keys(monkeyp
         calls.append(config)
         return {"metrics": {}}
 
-    monkeypatch.setattr("gs_train.runners.run_from_config", fake_run_from_config)
+    monkeypatch.setattr("biotrainkit.runners.run_from_config", fake_run_from_config)
 
     run_manifest_from_config(
         base_config={
@@ -187,7 +187,7 @@ def test_run_manifest_from_config_maps_multitask_rows(monkeypatch, tmp_path: Pat
         calls.append(config)
         return {"metrics": {}}
 
-    monkeypatch.setattr("gs_train.runners.run_from_config", fake_run_from_config)
+    monkeypatch.setattr("biotrainkit.runners.run_from_config", fake_run_from_config)
 
     run_manifest_from_config(
         base_config={

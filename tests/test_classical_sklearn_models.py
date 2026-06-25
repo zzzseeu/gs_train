@@ -6,8 +6,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from gs_train.data import DataBundle, TabularDataset
-from gs_train.runners import DEFAULT_PARAM_GRID, ML_MODELS, ml_trainer_factory
+from biotrainkit.data import DataBundle, TabularDataset
+from biotrainkit.runners import DEFAULT_PARAM_GRID, ML_MODELS, ml_trainer_factory
 
 
 class FakePyrrBLUPResult:
@@ -101,7 +101,7 @@ def test_new_classical_regressors_fit_and_write_standard_artifacts(
 ) -> None:
     fake_pyrrblup = FakePyrrBLUP()
     if model_name == "gblup":
-        import gs_train.models.classical_regression as classical_regression
+        import biotrainkit.models.classical_regression as classical_regression
 
         real_import_module = classical_regression.importlib.import_module
         monkeypatch.setattr(
@@ -181,7 +181,7 @@ def test_classical_regressor_fit_final_writes_test_artifacts_after_train_valid_m
         np.asarray([[0.0, 0.0, 0.0], [1.0, 1.0, 1.0]], dtype=np.float32),
     )
     combined = DataBundle(train=bundle.train, valid=valid, test=bundle.test)
-    from gs_train.data import combine_train_valid
+    from biotrainkit.data import combine_train_valid
 
     final_bundle = combine_train_valid(combined)
     trainer = ml_trainer_factory(model_name)(

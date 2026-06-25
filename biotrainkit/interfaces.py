@@ -3,7 +3,7 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from pathlib import Path
 
-from gs_train.data import DataBundle, MultitaskGXEDataBundle
+from biotrainkit.data import DataBundle, MultitaskGXEDataBundle
 
 
 TrainingBundle = DataBundle | MultitaskGXEDataBundle

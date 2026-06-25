@@ -198,7 +198,7 @@ def run_grid_search_from_config(
     resources_per_trial: dict | None = None,
     max_concurrent_trials: int | None = None,
 ) -> dict:
-    from gs_train.readers import read_data_bundle
+    from biotrainkit.readers import read_data_bundle
 
     data = read_data_bundle(data_config)
     return run_grid_search_with_data(

@@ -1,6 +1,6 @@
 import pytest
 
-from gs_train.tuning_contracts import (
+from biotrainkit.tuning_contracts import (
     SUPPORTED_TUNING_MODELS,
     get_tuning_spec,
     resolve_param_grid,

@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from gs_train.readers import infer_data_format, read_data_bundle
+from biotrainkit.readers import infer_data_format, read_data_bundle
 
 
 def write_csv(path: Path, rows: list[dict]) -> None:

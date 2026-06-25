@@ -7,8 +7,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from gs_train.data import DataBundle, TabularDataset, combine_train_valid
-from gs_train.models.rrblup_model import RRBLUPRegressorTrainer
+from biotrainkit.data import DataBundle, TabularDataset, combine_train_valid
+from biotrainkit.models.rrblup_model import RRBLUPRegressorTrainer
 
 
 class FakeRRBLUPModel:

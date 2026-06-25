@@ -12,10 +12,10 @@ from sklearn.ensemble import RandomForestRegressor
 from sklearn.linear_model import ElasticNet, Ridge
 from sklearn.model_selection import GroupKFold
 
-from gs_train.data import DataBundle, build_prediction_frame
-from gs_train.interfaces import MachineLearningTrainer
-from gs_train.metrics import regression_metrics
-from gs_train.plotting import (
+from biotrainkit.data import DataBundle, build_prediction_frame
+from biotrainkit.interfaces import MachineLearningTrainer
+from biotrainkit.metrics import regression_metrics
+from biotrainkit.plotting import (
     plot_cv_metric_summary,
     plot_fold_variability,
     plot_metric_bars,

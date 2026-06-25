@@ -1,10 +1,10 @@
-# gs-train Training I/O Schema
+# BioTrainKit Training I/O Schema
 
 ## Purpose
 
-This document defines stable input and output schemas for `gs-train`.
+This document defines stable input and output schemas for `biotrainkit`.
 
-Project repositories construct training-ready data. `gs-train` validates those files, builds data bundles, trains models, and writes standardized run outputs.
+Project repositories construct training-ready data. `biotrainkit` validates those files, builds data bundles, trains models, and writes standardized run outputs.
 
 Model-specific validation behavior is documented in:
 
@@ -131,7 +131,7 @@ Rules:
 
 ## Multitask GxE Prebuilt Input
 
-`gs-train` supports prebuilt multi-task GxE tables through:
+`biotrainkit` supports prebuilt multi-task GxE tables through:
 
 ```yaml
 task:
@@ -176,8 +176,8 @@ s1,B,0,1,91.5,83.0,1,1
 
 Rules:
 
-- Project or experiment scripts construct the multi-task phenotype table before calling `gs-train`.
-- `gs-train` does not pivot per-trait phenotype files or infer project-specific environment encodings.
+- Project or experiment scripts construct the multi-task phenotype table before calling `biotrainkit`.
+- `biotrainkit` does not pivot per-trait phenotype files or infer project-specific environment encodings.
 - `sample` is cast to string.
 - Genotype feature columns and environment columns must be numeric or coercible to numeric.
 - Genotype feature tables must have unique sample IDs.
@@ -215,13 +215,13 @@ Rules:
 CLI batch execution:
 
 ```bash
-gs-train --config configs/base.yaml --manifest task_manifest.csv --output-dir runs/batch
+biotrainkit --config configs/base.yaml --manifest task_manifest.csv --output-dir runs/batch
 ```
 
 Optional task selection:
 
 ```bash
-gs-train --config configs/base.yaml --manifest task_manifest.csv --task-id task_001 --task-id task_002
+biotrainkit --config configs/base.yaml --manifest task_manifest.csv --task-id task_001 --task-id task_002
 ```
 
 Manifest batch outputs:

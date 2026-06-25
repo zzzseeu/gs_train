@@ -3,8 +3,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from gs_train.data import DataBundle, TabularDataset
-from gs_train.runners import run_from_config
+from biotrainkit.data import DataBundle, TabularDataset
+from biotrainkit.runners import run_from_config
 
 
 def make_dataset(sample_ids: list[str], values: list[float]) -> TabularDataset:
@@ -48,8 +48,8 @@ def test_run_from_config_uses_reader_dispatch(monkeypatch, tmp_path: Path) -> No
         assert model_name == "fake_model"
         return lambda output_dir, seed, params: FakeTrainer(output_dir, seed, params)
 
-    monkeypatch.setattr("gs_train.readers.read_data_bundle", fake_read_data_bundle)
-    monkeypatch.setattr("gs_train.runners.trainer_factory_by_task", fake_trainer_factory)
+    monkeypatch.setattr("biotrainkit.readers.read_data_bundle", fake_read_data_bundle)
+    monkeypatch.setattr("biotrainkit.runners.trainer_factory_by_task", fake_trainer_factory)
 
     data_config = {
         "format": "single_task_feature_label",
@@ -86,7 +86,7 @@ def test_run_from_config_tuning_requires_validation(monkeypatch, tmp_path: Path)
         test=make_dataset(["s3"], [3.0]),
     )
 
-    monkeypatch.setattr("gs_train.readers.read_data_bundle", lambda config: data)
+    monkeypatch.setattr("biotrainkit.readers.read_data_bundle", lambda config: data)
 
     config = {
         "task": {"type": "ml", "model": "ridge"},
@@ -97,7 +97,7 @@ def test_run_from_config_tuning_requires_validation(monkeypatch, tmp_path: Path)
         "output": {"dir": str(tmp_path / "run")},
     }
 
-    from gs_train.runners import run_from_config
+    from biotrainkit.runners import run_from_config
 
     try:
         run_from_config(config)
@@ -120,13 +120,13 @@ def test_run_from_config_tuning_refits_final_model_on_train_plus_valid(monkeypat
         read_calls.append(config)
         return data
 
-    monkeypatch.setattr("gs_train.readers.read_data_bundle", fake_read_data_bundle)
+    monkeypatch.setattr("biotrainkit.readers.read_data_bundle", fake_read_data_bundle)
 
     def fake_grid_search(**kwargs):
         calls["grid"] = kwargs
         return {"best_config": {"alpha": 10.0}, "best_metrics": {"valid_rmse": 0.5}}
 
-    monkeypatch.setattr("gs_train.tune.run_grid_search_with_data", fake_grid_search)
+    monkeypatch.setattr("biotrainkit.tune.run_grid_search_with_data", fake_grid_search)
 
     class FakeTrainer:
         def __init__(self, output_dir, seed, params) -> None:
@@ -137,9 +137,9 @@ def test_run_from_config_tuning_refits_final_model_on_train_plus_valid(monkeypat
             calls["final_valid"] = final_data.valid
             return {"rmse": 0.25}
 
-    monkeypatch.setattr("gs_train.runners.trainer_factory_by_task", lambda task_type, model_name: FakeTrainer)
+    monkeypatch.setattr("biotrainkit.runners.trainer_factory_by_task", lambda task_type, model_name: FakeTrainer)
 
-    from gs_train.runners import run_from_config
+    from biotrainkit.runners import run_from_config
 
     summary = run_from_config(
         {

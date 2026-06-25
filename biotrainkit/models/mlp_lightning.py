@@ -11,10 +11,10 @@ from sklearn.preprocessing import StandardScaler
 from torch import nn
 from torch.utils.data import DataLoader, TensorDataset
 
-from gs_train.data import DataBundle, build_prediction_frame
-from gs_train.interfaces import DeepLearningTrainer
-from gs_train.metrics import regression_metrics
-from gs_train.plotting import (
+from biotrainkit.data import DataBundle, build_prediction_frame
+from biotrainkit.interfaces import DeepLearningTrainer
+from biotrainkit.metrics import regression_metrics
+from biotrainkit.plotting import (
     plot_cv_metric_summary,
     plot_fold_variability,
     plot_loss_curves,

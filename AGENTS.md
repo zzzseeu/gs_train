@@ -9,8 +9,8 @@
 
 ## Architecture Rules
 
-- Keep `gs-train` focused on training, evaluation, reporting, and reading stable training-ready inputs.
-- Do not add raw project data construction logic to `gs-train` unless it is a generic reader or validator.
+- Keep `biotrainkit` focused on training, evaluation, prediction/metric artifacts, and reading stable training-ready inputs.
+- Do not add raw project data construction logic to `biotrainkit` unless it is a generic reader or validator.
 - Project-specific construction belongs in project repositories such as `rice2k_shujun/scripts/gs_experiments/`.
 - Keep backward compatibility where practical; deprecate older interfaces before removing them.
 - Prefer explicit schema contracts over implicit column-name behavior.
@@ -184,8 +184,6 @@ predictions.csv
 cv_fold_metrics.csv
 cv_fold_predictions.csv
 model_artifact.*
-training_report.html
-training_report.pdf
 ```
 
 - For project-level GS metric aggregation, prefer long-form metrics:

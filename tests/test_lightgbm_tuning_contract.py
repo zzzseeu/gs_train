@@ -8,8 +8,8 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from gs_train.data import DataBundle
-from gs_train.data import TabularDataset
+from biotrainkit.data import DataBundle
+from biotrainkit.data import TabularDataset
 from tests.test_classical_sklearn_models import _dataset
 
 
@@ -70,8 +70,8 @@ def fake_lgb(monkeypatch: pytest.MonkeyPatch):
     fake = _FakeLightGBM()
     monkeypatch.setitem(sys.modules, "lightgbm", fake)
     lightgbm_modules = [
-        "gs_train.models.lightgbm_model",
-        "gs_train.models.lightgbm_classification_model",
+        "biotrainkit.models.lightgbm_model",
+        "biotrainkit.models.lightgbm_classification_model",
     ]
     for module_name in lightgbm_modules:
         sys.modules.pop(module_name, None)
@@ -145,7 +145,7 @@ def _label_dataset(sample_ids: list[str], values: np.ndarray, X: np.ndarray) -> 
 
 
 def test_lightgbm_regressor_tuning_methods_use_valid_without_test(fake_lgb, tmp_path):
-    module = importlib.import_module("gs_train.models.lightgbm_model")
+    module = importlib.import_module("biotrainkit.models.lightgbm_model")
     trainer = module.LightGBMRegressorTrainer(tmp_path, random_state=1, params={"num_boost_round": 7})
     data = _bundle()
 
@@ -161,7 +161,7 @@ def test_lightgbm_regressor_tuning_methods_use_valid_without_test(fake_lgb, tmp_
 
 
 def test_lightgbm_regressor_fit_final_does_not_require_cv(fake_lgb, tmp_path):
-    module = importlib.import_module("gs_train.models.lightgbm_model")
+    module = importlib.import_module("biotrainkit.models.lightgbm_model")
     data = DataBundle(train=_bundle().train, valid=None, test=_bundle().test)
     trainer = module.LightGBMRegressorTrainer(tmp_path, random_state=1, params={"num_boost_round": 7})
 
@@ -175,7 +175,7 @@ def test_lightgbm_regressor_fit_final_does_not_require_cv(fake_lgb, tmp_path):
 
 
 def test_lightgbm_binary_tuning_methods_return_raw_f1(fake_lgb, tmp_path):
-    module = importlib.import_module("gs_train.models.lightgbm_classification_model")
+    module = importlib.import_module("biotrainkit.models.lightgbm_classification_model")
     fake_lgb.prediction = lambda X: np.asarray([0.9, 0.2], dtype=np.float32)[: len(X)]
     data = _classification_bundle(["no", "yes", "no", "yes"])
     trainer = module.LightGBMBinaryClassifierTrainer(tmp_path, random_state=1, params={"num_boost_round": 5})
@@ -191,7 +191,7 @@ def test_lightgbm_binary_tuning_methods_return_raw_f1(fake_lgb, tmp_path):
 
 
 def test_lightgbm_multiclass_fit_final_does_not_require_cv(fake_lgb, tmp_path):
-    module = importlib.import_module("gs_train.models.lightgbm_classification_model")
+    module = importlib.import_module("biotrainkit.models.lightgbm_classification_model")
     fake_lgb.prediction = lambda X: np.tile(np.asarray([[0.7, 0.2, 0.1]], dtype=np.float32), (len(X), 1))
     data = DataBundle(
         train=_classification_bundle(["a", "b", "c", "a", "b", "c"]).train,

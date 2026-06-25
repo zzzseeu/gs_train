@@ -2,16 +2,25 @@
 
 ## Current Stage
 
-`gs-train` 当前处于训练框架稳定化与数据边界重构实现阶段。
+`biotrainkit` 当前处于训练框架稳定化与数据边界重构实现阶段。
 
-当前已确认的问题是：包内 `gs_train.data` 同时承担了数据读取、schema 校验、样本对齐、label 合并、GxE 多任务 phenotype 构造、环境 one-hot 解析等职责；而实际科研项目如 `rice2k_shujun` 已经在项目层生成训练就绪的 label、genotype matrix、split 和 task manifest。这导致项目层数据构建与包内 data 模块职责重复。
+当前已确认的问题是：包内 `biotrainkit.data` 同时承担了数据读取、schema 校验、样本对齐、label 合并、GxE 多任务 phenotype 构造、环境 one-hot 解析等职责；而实际科研项目如 `rice2k_shujun` 已经在项目层生成训练就绪的 label、genotype matrix、split 和 task manifest。这导致项目层数据构建与包内 data 模块职责重复。
 
-推荐方向：将数据集生成构造从 `gs-train` 中解耦。`gs-train` 保留统一数据读取接口、数据容器、schema 校验、训练入口、模型实现、评估和报告；项目或实验目录负责从原始 VCF/表型/QC/特征选择结果构建训练就绪数据。当前单任务 YAML 已收敛为 `single_task_feature_label`，多任务 GxE 读取接口已收敛为 `multitask_gxe_prebuilt`，manifest runner 已支持批量任务。
+推荐方向：将数据集生成构造从 `biotrainkit` 中解耦。`biotrainkit` 保留统一数据读取接口、数据容器、schema 校验、训练入口、模型实现、评估和标准训练产物输出；项目或实验目录负责从原始 VCF/表型/QC/特征选择结果构建训练就绪数据。当前单任务 YAML 已收敛为 `single_task_feature_label`，多任务 GxE 读取接口已收敛为 `multitask_gxe_prebuilt`，manifest runner 已支持批量任务。
 
 ## Latest Completed Tasks
 
+- 删除包内报告生成模块：
+  - 移除 `biotrainkit.reporting` 和 HTML/PDF 模板目录。
+  - 移除 CLI 报告参数、`report` optional extra、模板 package-data，以及 runner 中的自动报告生成逻辑。
+  - `biotrainkit` 继续保留训练、评估、预测、metrics 和模型产物输出；正式报告/图表由项目层聚合生成。
+- 完成 BioTrainKit 统一重命名：
+  - Python import 包、发布包名和 CLI 命令均统一为 `biotrainkit`。
+  - 不保留旧 console script。
+  - 源码、测试和文档已迁移到 `biotrainkit` 命名。
+  - `public_torch_py312` 环境已安装新的 `biotrainkit` editable 包。
 - 完成 validation-set Ray Tune 网格搜索合同实现：
-  - 新增 `gs_train/tuning_contracts.py`，集中维护支持 tuning 的模型、默认小网格、默认 selection metric/mode，以及 custom/default grid resolution。
+  - 新增 `biotrainkit/tuning_contracts.py`，集中维护支持 tuning 的模型、默认小网格、默认 selection metric/mode，以及 custom/default grid resolution。
   - `tuning.enabled=true` 现在要求 reader 产出 `valid`；trial 只用 `train` 训练，只用 `valid` 指标选择，不使用 `test`。
   - tuned final model 会在 `train+valid` 上重新训练，然后只在 `test` 上做最终评估。
   - trainer/evaluator 返回 raw metric names；tuning 层统一加 `valid_` 前缀并过滤 `None/NaN/Inf` 指标。
@@ -24,7 +33,7 @@
   - `ridge` 使用 `sklearn.linear_model.Ridge`。
   - `elasticnet` 使用 `sklearn.linear_model.ElasticNet`。
   - `random_forest` 使用 `sklearn.ensemble.RandomForestRegressor`。
-  - 新增共享 trainer：`gs_train/models/classical_regression.py`。
+  - 新增共享 trainer：`biotrainkit/models/classical_regression.py`。
   - 四个模型已接入 `ML_MODELS`、`DEFAULT_PARAM_GRID` 和 `ml_trainer_factory`，接口与现有 ML trainer 一致。
   - 新增测试：`tests/test_classical_sklearn_models.py`。
   - GBLUP 测试通过 fake `pyrrblup` 验证必须调用 `mixed_solve(y, K=...)`，不再因基础环境缺少真实 `pyrrblup` 而跳过。
@@ -33,7 +42,7 @@
   - `ridge`、`elasticnet`、`random_forest` 可通过 Ray Tune 路径使用内部 CV `rmse` 做 selection metric。
   - CLI `--model` choices 已补齐 `rrblup/gblup/ridge/elasticnet/random_forest`。
   - 新增测试覆盖 classical CV metrics without `best_iteration`、best-result 数值提取、CLI classical model override。
-- 查看了 `gs_train.data`、`gs_train.runners`、`gs_train.interfaces`、`gs_train.tune` 和主要模型实现。
+- 查看了 `biotrainkit.data`、`biotrainkit.runners`、`biotrainkit.interfaces`、`biotrainkit.tune` 和主要模型实现。
 - 查看了参考项目：
   - `/share/org/YZWL/yzbsl_zhangchao/xinzhou/project/rice2k_shujun`
   - GS v01 已生成训练就绪的 label 文件、genotype 矩阵、sample split、label selection、baseline task manifest。
@@ -41,16 +50,15 @@
   - `CONTINUITY.md`
   - `PROJECT_CONTEXT.md`
   - `AGENTS.md`
-- 新增数据接口解耦设计：
-  - `docs/superpowers/specs/2026-05-14-gs-train-data-interface-decoupling-design.md`
+- 历史设计/计划文档已从仓库移除；稳定接口说明保留在 `docs/schemas/`。
 - 初始化 Git 版本控制：
-  - repository root: `/share/org/YZWL/yzbsl_zhangchao/xinzhou/gs_train`
+  - repository root: `/share/org/YZWL/yzbsl_zhangchao/xinzhou/biotrainkit`
   - default branch: `main`
   - `.gitignore` 已排除 `build/`、`*.egg-info/`、`__pycache__/`、`.pytest_cache/` 等生成物。
 - 在隔离 worktree 中实现数据接口解耦第一阶段：
   - branch: `feature/data-interface-decoupling`
-  - worktree: `/share/org/YZWL/yzbsl_zhangchao/xinzhou/gs_train/.worktrees/data-interface-decoupling`
-  - 新增 `gs_train/readers.py`
+  - worktree: `/share/org/YZWL/yzbsl_zhangchao/xinzhou/biotrainkit/.worktrees/data-interface-decoupling`
+  - 新增 `biotrainkit/readers.py`
   - `run_from_config` 单任务路径改为通过 `read_data_bundle(config["data"])`
   - tuning 路径新增 `run_grid_search_from_config(data_config=...)`
 - 新增测试：
@@ -60,14 +68,14 @@
   - 当前验证：`python -m pytest -q` 通过 7 tests。
 - 在隔离 worktree 中实现 split-aware single-task reader：
   - branch: `feature/split-aware-reader`
-  - worktree: `/share/org/YZWL/yzbsl_zhangchao/xinzhou/gs_train/.worktrees/split-aware-reader`
+  - worktree: `/share/org/YZWL/yzbsl_zhangchao/xinzhou/biotrainkit/.worktrees/split-aware-reader`
   - `single_task_feature_label` 统一为 `features + labels + splits + heldout_cv_fold`
   - 按 `sample,split_group,cv_fold` 从 split 表选择 train/valid/test 样本，再与 label 和 feature 表对齐。
   - 新增公开 helper `build_dataset_from_frames(...)`，避免 reader 依赖私有 `_build_dataset_from_frames(...)`。
   - 当前验证：`python -m pytest -q` 通过 9 tests。
 - 在隔离 worktree 中修正正式 CV fold 语义：
   - branch: `feature/cv-fold-reader`
-  - worktree: `/share/org/YZWL/yzbsl_zhangchao/xinzhou/gs_train/.worktrees/cv-fold-reader`
+  - worktree: `/share/org/YZWL/yzbsl_zhangchao/xinzhou/biotrainkit/.worktrees/cv-fold-reader`
   - 推荐 split 表语义改为 `sample,split_group,cv_fold`
   - `cv_fold` 表示样本所属外层 CV 折，不再表示任务编号。
   - `heldout_cv_fold` 表示当前训练任务留作 CV evaluation 的折。
@@ -76,26 +84,26 @@
   - 当前验证：`python -m pytest -q` 通过 11 tests。
 - 在隔离 worktree 中实现主线 random validation：
   - branch: `feature/random-validation-reader`
-  - worktree: `/share/org/YZWL/yzbsl_zhangchao/xinzhou/gs_train/.worktrees/random-validation-reader`
+  - worktree: `/share/org/YZWL/yzbsl_zhangchao/xinzhou/biotrainkit/.worktrees/random-validation-reader`
   - `validation.method=random` 从 `cv_fold != heldout_cv_fold` 的 internal CV 样本中按 seed 抽取验证集。
   - `validation.fraction` 必须在 `(0, 1)` 内，默认可由 config 提供。
   - external test 样本不参与 random validation。
   - 当前验证：`python -m pytest -q` 通过 13 tests。
 - 在隔离 worktree 中实现 runner 对可选 validation set 的基础接线：
   - branch: `feature/valid-runner-summary`
-  - worktree: `/share/org/YZWL/yzbsl_zhangchao/xinzhou/gs_train/.worktrees/valid-runner-summary`
+  - worktree: `/share/org/YZWL/yzbsl_zhangchao/xinzhou/biotrainkit/.worktrees/valid-runner-summary`
   - `run_from_config` 将 reader 返回的完整 `DataBundle` 传给 trainer。
   - 若 `DataBundle.valid` 存在，`run_summary.json` 记录 `valid_size` 与 `data_filtering.valid`。
-  - 当前验证：`python -m pytest -q` 通过 13 tests；`python -m py_compile gs_train/*.py gs_train/models/*.py gs_train/reporting/*.py` 通过。
+  - 当前验证：`python -m pytest -q` 通过 13 tests；`python -m py_compile biotrainkit/*.py biotrainkit/models/*.py` 通过。
 - 新增稳定 I/O schema 文档基础版：
   - branch: `docs/schema-contracts`
-  - worktree: `/share/org/YZWL/yzbsl_zhangchao/xinzhou/gs_train/.worktrees/schema-contracts`
+  - worktree: `/share/org/YZWL/yzbsl_zhangchao/xinzhou/biotrainkit/.worktrees/schema-contracts`
   - 新增 `docs/schemas/training_io_schema.md`
   - 覆盖 single-task label、feature、split assignment、DataBundle、task manifest、run summary、metrics.json、CV metrics、prediction、metrics_long 聚合长表。
-  - 回补 `docs/superpowers/specs/2026-05-14-gs-train-data-interface-decoupling-design.md` 中 metrics 和 prediction 输出 contract。
+  - metrics 和 prediction 输出 contract 已收敛到 `docs/schemas/training_io_schema.md`。
 - 实现 task manifest 批量 runner：
   - branch: `feature/task-manifest-runner`
-  - worktree: `/share/org/YZWL/yzbsl_zhangchao/xinzhou/gs_train/.worktrees/task-manifest-runner`
+  - worktree: `/share/org/YZWL/yzbsl_zhangchao/xinzhou/biotrainkit/.worktrees/task-manifest-runner`
   - 新增 `run_manifest_from_config(base_config, manifest_path, task_ids=None, output_dir=None, fail_fast=False)`
   - CLI 新增 `--manifest`、`--task-id`、`--manifest-fail-fast`
   - manifest 行会覆盖普通 YAML config 中的 `model`、`features/genotype_path`、`labels/label_path`、`heldout_cv_fold/fold`、`random_seed/seed`、`output_dir`
@@ -113,7 +121,7 @@
   - tuning 路径已统一使用 `DataBundle.valid` / `MultitaskGXEDataBundle.valid` 做模型选择，并在 `train+valid` 上做 final refit。
 - 在隔离 worktree 中实现 prebuilt multi-task GxE reader 与 runner 接线：
   - branch: `feature/multitask-prebuilt`
-  - worktree: `/share/org/YZWL/yzbsl_zhangchao/xinzhou/gs_train/.worktrees/multitask-prebuilt`
+  - worktree: `/share/org/YZWL/yzbsl_zhangchao/xinzhou/biotrainkit/.worktrees/multitask-prebuilt`
   - merged to `main`: commit `0039e9d`
   - 新增 `data.format=multitask_gxe_prebuilt`
   - 多任务 YAML 统一为 `genotype_features + phenotype_table + splits + heldout_cv_fold + traits + environment_columns`
@@ -121,9 +129,9 @@
   - 多任务 reader 使用与单任务一致的 `sample,split_group,cv_fold` 和 `validation.method=random/cv_fold` 语义。
   - `run_from_config` 的 `objective=multitask_regression` 路径改为通过 `read_data_bundle(config["data"])`，不再直接调用旧 `load_multitask_gxe_data_bundle`。
   - manifest runner 对多任务行支持 `genotype_path/features -> data.genotype_features` 和 `phenotype_table/phenotype_path/multitask_table -> data.phenotype_table`。
-- 已在 `dl_train` 环境中安装当前主线最新 `gs-train`：
+- 已在 `dl_train` 环境中安装当前主线最新 `biotrainkit`：
   - install mode: editable local install
-  - source: `/share/org/YZWL/yzbsl_zhangchao/xinzhou/gs_train`
+  - source: `/share/org/YZWL/yzbsl_zhangchao/xinzhou/biotrainkit`
   - current main commit at install time: `e62f103`
   - verified formats: `single_task_feature_label`, `multitask_gxe_prebuilt`
 - 确认 `rice2k_shujun` 当前 label 文件格式：
@@ -148,7 +156,7 @@ queue,cpus,memory_gb_limit,gpu_count,resource_reason,random_seed,status
 
 ## Key Decisions
 
-- `gs-train` 不应长期负责项目特异的数据集构造。
+- `biotrainkit` 不应长期负责项目特异的数据集构造。
 - 项目层或实验层应负责：
   - 原始 VCF 解析与 dosage 矩阵生成
   - SNP feature set 构建
@@ -157,7 +165,7 @@ queue,cpus,memory_gb_limit,gpu_count,resource_reason,random_seed,status
   - trait/location/year/replicate 规则
   - sample split、external test、fold 划分
   - label policy 和 task manifest
-- `gs-train` 应负责：
+- `biotrainkit` 应负责：
   - 读取训练就绪表格或 manifest
   - 校验稳定 schema
   - 合并 feature 与 label
@@ -210,17 +218,16 @@ queue,cpus,memory_gb_limit,gpu_count,resource_reason,random_seed,status
   - `cv_summary.csv` 使用 `metric,mean,std`。
   - `test_predictions.csv` 使用 `observed` 和 `predicted`。
   - 批量聚合推荐 `metrics_long.csv`，字段包括 `phase,comparison_name,evaluation_set,trait,location,label_method,feature_set,model,heldout_cv_fold,metric,value`。
-- `gs_train.data.load_multitask_gxe_data_bundle` 仍保留为旧内部 helper；主 runner 已改用 `readers.py` 的 `multitask_gxe_prebuilt`，后续可在项目层脚本替代旧的包内 phenotype pivoting。
+- `biotrainkit.data.load_multitask_gxe_data_bundle` 仍保留为旧内部 helper；主 runner 已改用 `readers.py` 的 `multitask_gxe_prebuilt`，后续可在项目层脚本替代旧的包内 phenotype pivoting。
 
 ## Current Best Results
 
-- `gs-train` 当前已具备基础训练框架：
-  - CLI：`gs-train = gs_train.cli:main`
+- `biotrainkit` 当前已具备基础训练框架：
+  - CLI：`biotrainkit = biotrainkit.cli:main`
   - 配置入口：YAML config + CLI overrides
   - ML models：LightGBM regression/classification、rrBLUP、GBLUP、Ridge、ElasticNet、RandomForest
   - DL models：Lightning MLP、GxE cross-attention
   - Tuning：Ray Tune grid search
-  - Reporting：Jinja2 HTML / WeasyPrint PDF
 - `rice2k_shujun` 当前 GS v01 项目数据状态：
   - fixed external test：25 samples
   - VCF 与 split 交集：1,982 samples
@@ -234,8 +241,8 @@ queue,cpus,memory_gb_limit,gpu_count,resource_reason,random_seed,status
 
 ## Active Problems
 
-- `gs_train.data` 仍包含旧多任务 phenotype 构造 helper，后续需要标记弃用或迁出项目层。
-- `gs_train.interfaces.BaseTrainer.fit` 类型依赖 `DataBundle`，未来需要允许 single-task bundle 与 multitask bundle 的清晰协议。
+- `biotrainkit.data` 仍包含旧多任务 phenotype 构造 helper，后续需要标记弃用或迁出项目层。
+- `biotrainkit.interfaces.BaseTrainer.fit` 类型依赖 `DataBundle`，未来需要允许 single-task bundle 与 multitask bundle 的清晰协议。
 - Ray Tune 路径已统一消费 `valid` 做模型选择；普通非 tuning `fit()` 路径是否进一步使用 `valid` 仍需按模型族设计。
 - metrics schema 已有文档基础版，但代码层还没有统一的 metrics/prediction writer 或 schema validator。
 - 当前部分旧 trainer 可能将 `NaN` 写入 JSON；目标 schema 要求缺失或未定义指标写为 `null`，后续需要统一 sanitizer。新增 classical regression trainer 已对自身 `metrics.json` / `model_manifest.json` 做非有限值清洗。
@@ -245,11 +252,11 @@ queue,cpus,memory_gb_limit,gpu_count,resource_reason,random_seed,status
 
 ## Failed Attempts
 
-- 不建议继续在 `gs-train` 内扩展项目特异数据构造逻辑。原因：
+- 不建议继续在 `biotrainkit` 内扩展项目特异数据构造逻辑。原因：
   - 会复制每个项目自己的 phenotype/QC/VCF/feature-set 规则。
   - 会让训练框架依赖具体实验设计。
   - 会增加维护成本，并使同一训练框架难以复用于其他作物或其他数据组织方式。
-- 不建议删除 `gs_train.data` 核心 dataclass 和通用构建函数。原因：
+- 不建议删除 `biotrainkit.data` 核心 dataclass 和通用构建函数。原因：
   - 当前 runner、tune、trainer、reporting 已依赖 `DataBundle`。
   - reader 和 trainer 仍需要稳定的 `TabularDataset` / `DataBundle` 协议。
 
@@ -257,7 +264,7 @@ queue,cpus,memory_gb_limit,gpu_count,resource_reason,random_seed,status
 
 ### P1 - Training Output Consistency
 
-- 实现统一 artifact / metrics writer，例如 `gs_train/artifacts.py`：
+- 实现统一 artifact / metrics writer，例如 `biotrainkit/artifacts.py`：
   - 统一写出 `metrics.json`、`model_manifest.json`、`test_predictions.csv`、`cv_fold_metrics.csv`、`cv_summary.csv`、`cv_fold_predictions.csv`。
   - 将 `NaN` / `Infinity` 统一清洗为 JSON `null`，并默认使用 `allow_nan=False`。
   - 统一记录 saved files、model params、feature names、sample counts、validation counts。
@@ -281,8 +288,8 @@ queue,cpus,memory_gb_limit,gpu_count,resource_reason,random_seed,status
   - 支持 rerun failed-only。
   - 记录 elapsed time、final status、input/output paths。
 - 清理旧数据构造边界：
-  - 标记或迁出 `gs_train.data.load_multitask_gxe_data_bundle` 旧 helper。
-  - 保持 `gs_train` 只读训练就绪输入，不添加项目特异 phenotype pivot / VCF 构造逻辑。
+  - 标记或迁出 `biotrainkit.data.load_multitask_gxe_data_bundle` 旧 helper。
+  - 保持 `biotrainkit` 只读训练就绪输入，不添加项目特异 phenotype pivot / VCF 构造逻辑。
 
 ### P3 - Performance, Docs, And Examples
 
@@ -305,18 +312,18 @@ queue,cpus,memory_gb_limit,gpu_count,resource_reason,random_seed,status
 
 ## Important File Paths
 
-`gs-train` package:
+`biotrainkit` package:
 
 ```text
-/share/org/YZWL/yzbsl_zhangchao/xinzhou/gs_train/
-/share/org/YZWL/yzbsl_zhangchao/xinzhou/gs_train/pyproject.toml
-/share/org/YZWL/yzbsl_zhangchao/xinzhou/gs_train/gs_train/data.py
-/share/org/YZWL/yzbsl_zhangchao/xinzhou/gs_train/gs_train/runners.py
-/share/org/YZWL/yzbsl_zhangchao/xinzhou/gs_train/gs_train/interfaces.py
-/share/org/YZWL/yzbsl_zhangchao/xinzhou/gs_train/gs_train/tune.py
-/share/org/YZWL/yzbsl_zhangchao/xinzhou/gs_train/gs_train/models/
-/share/org/YZWL/yzbsl_zhangchao/xinzhou/gs_train/docs/schemas/training_io_schema.md
-/share/org/YZWL/yzbsl_zhangchao/xinzhou/gs_train/docs/schemas/model_validation_usage.md
+/share/org/YZWL/yzbsl_zhangchao/xinzhou/biotrainkit/
+/share/org/YZWL/yzbsl_zhangchao/xinzhou/biotrainkit/pyproject.toml
+/share/org/YZWL/yzbsl_zhangchao/xinzhou/biotrainkit/biotrainkit/data.py
+/share/org/YZWL/yzbsl_zhangchao/xinzhou/biotrainkit/biotrainkit/runners.py
+/share/org/YZWL/yzbsl_zhangchao/xinzhou/biotrainkit/biotrainkit/interfaces.py
+/share/org/YZWL/yzbsl_zhangchao/xinzhou/biotrainkit/biotrainkit/tune.py
+/share/org/YZWL/yzbsl_zhangchao/xinzhou/biotrainkit/biotrainkit/models/
+/share/org/YZWL/yzbsl_zhangchao/xinzhou/biotrainkit/docs/schemas/training_io_schema.md
+/share/org/YZWL/yzbsl_zhangchao/xinzhou/biotrainkit/docs/schemas/model_validation_usage.md
 ```
 
 Reference project:
@@ -342,12 +349,12 @@ results/gs_experiments/v01_blue_blup_snp_model_ablation/06_baseline_models/task_
 - Current shell context:
 
 ```text
-cwd: /share/org/YZWL/yzbsl_zhangchao/xinzhou/gs_train
+cwd: /share/org/YZWL/yzbsl_zhangchao/xinzhou/biotrainkit
 timezone: Asia/Shanghai
 date: 2026-05-14
 ```
 
-- Current base Python check from `gs_train` root:
+- Current base Python check from `biotrainkit` root:
 
 ```text
 python 3.12.0
@@ -378,7 +385,7 @@ R-4.3.1: alternative R environment for BLUE-related packages
 - `dl_train` current verified package state:
 
 ```text
-gs-train 0.1.0 editable from /share/org/YZWL/yzbsl_zhangchao/xinzhou/gs_train
+biotrainkit 0.1.0 editable from /share/org/YZWL/yzbsl_zhangchao/xinzhou/biotrainkit
 torch 2.9.0+cu128
 lightning 2.6.1
 DL trainers import check: passed

@@ -1,6 +1,6 @@
-# gs-train
+# BioTrainKit
 
-`gs-train` 是一个面向基因组选择（Genomic Selection, GS）的训练框架。它负责读取已经构建好的训练输入、训练模型、评估结果、导出预测和报告，不负责原始 VCF、表型 QC、BLUE/BLUP 校正或项目特异特征集构造。
+BioTrainKit 是一个面向基因组选择（Genomic Selection, GS）的训练框架。它负责读取已经构建好的训练输入、训练模型、评估结果和导出预测，不负责原始 VCF、表型 QC、BLUE/BLUP 校正或项目特异特征集构造。
 
 项目层应先生成稳定的表格输入，例如：
 
@@ -33,7 +33,6 @@ pip install -e .
 pip install -e ".[tune]"
 pip install -e ".[dl]"
 pip install -e ".[gblup]"
-pip install -e ".[report]"
 pip install -e ".[all]"
 ```
 
@@ -46,7 +45,7 @@ pip install -e ".[all]"
 ### 单任务 Ridge 训练
 
 ```bash
-gs-train --config examples/single_task_ridge.yaml
+biotrainkit --config examples/single_task_ridge.yaml
 ```
 
 该示例读取：
@@ -66,7 +65,7 @@ runs/examples/ridge/
 ### LightGBM 网格搜索
 
 ```bash
-gs-train --config examples/single_task_lightgbm_tuning.yaml
+biotrainkit --config examples/single_task_lightgbm_tuning.yaml
 ```
 
 该示例启用 `tuning.enabled=true`。调参流程为：
@@ -88,7 +87,7 @@ ray_tune/<trial>/
 ### Multitask GxE 示例
 
 ```bash
-gs-train --config examples/multitask_gxe_tuning.yaml
+biotrainkit --config examples/multitask_gxe_tuning.yaml
 ```
 
 该示例展示预构建多任务 GxE 输入格式：
@@ -103,7 +102,7 @@ sample,<numeric genotype feature columns>
 ### Manifest 批量运行
 
 ```bash
-gs-train \
+biotrainkit \
   --config examples/manifest_base.yaml \
   --manifest examples/task_manifest.csv \
   --output-dir runs/examples/batch
@@ -164,7 +163,7 @@ tuning:
   max_concurrent_trials: 2
 ```
 
-如果 `tuning.param_grid` 缺省或为空，`gs-train` 会使用模型默认小网格；非空自定义网格会完全覆盖默认网格。
+如果 `tuning.param_grid` 缺省或为空，`biotrainkit` 会使用模型默认小网格；非空自定义网格会完全覆盖默认网格。
 
 ## 输入约定
 
@@ -229,7 +228,7 @@ ray_tune/<trial>/
 
 ## 设计边界
 
-`gs-train` 不应包含项目特异的数据构建逻辑。以下工作应放在项目仓库或实验脚本中：
+`biotrainkit` 不应包含项目特异的数据构建逻辑。以下工作应放在项目仓库或实验脚本中：
 
 - 原始 VCF 解析和 dosage 矩阵构建。
 - 表型 QC、BLUE/BLUP 校正和 label policy。
@@ -237,4 +236,4 @@ ray_tune/<trial>/
 - trait、location、year、replicate 等项目规则。
 - HPC 任务拆分和项目级汇总图表。
 
-`gs-train` 保持为训练、评估、调参、报告和稳定训练输入读取框架。
+`biotrainkit` 保持为训练、评估、调参、报告和稳定训练输入读取框架。

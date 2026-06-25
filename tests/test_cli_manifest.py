@@ -1,10 +1,12 @@
 import sys
+import importlib.util
 from pathlib import Path
 
 import pytest
 
-from gs_train.cli import build_parser
-from gs_train.cli import main
+from biotrainkit.cli import build_parser
+from biotrainkit.cli import main
+from biotrainkit.runners import merge_config_overrides
 
 
 @pytest.mark.parametrize("model_name", ["rrblup", "gblup", "ridge", "elasticnet", "random_forest"])
@@ -23,6 +25,27 @@ def test_cli_model_override_accepts_tuning_models(model_name: str) -> None:
     assert parsed.model == model_name
 
 
+@pytest.mark.parametrize("flag", ["--generate-report", "--no-generate-report", "--report-format", "--report-output-dir"])
+def test_cli_does_not_expose_report_options(flag: str) -> None:
+    parser = build_parser()
+    args = ["--config", "config.yaml", flag]
+    if flag in {"--report-format", "--report-output-dir"}:
+        args.append("html")
+
+    with pytest.raises(SystemExit):
+        parser.parse_args(args)
+
+
+def test_reporting_module_is_removed() -> None:
+    assert importlib.util.find_spec("biotrainkit.reporting") is None
+
+
+def test_merge_config_overrides_does_not_add_reporting_config() -> None:
+    merged = merge_config_overrides({"task": {"type": "ml"}}, {})
+
+    assert "reporting" not in merged
+
+
 def test_cli_routes_manifest_runs(monkeypatch, tmp_path: Path) -> None:
     config_path = tmp_path / "config.yaml"
     config_path.write_text("task:\n  type: ml\n  model: lightgbm\n", encoding="utf-8")
@@ -34,12 +57,12 @@ def test_cli_routes_manifest_runs(monkeypatch, tmp_path: Path) -> None:
         calls.update(kwargs)
         return {"task_count": 1, "succeeded": 1, "failed": 0}
 
-    monkeypatch.setattr("gs_train.runners.run_manifest_from_config", fake_run_manifest_from_config)
+    monkeypatch.setattr("biotrainkit.runners.run_manifest_from_config", fake_run_manifest_from_config)
     monkeypatch.setattr(
         sys,
         "argv",
         [
-            "gs-train",
+            "biotrainkit",
             "--config",
             str(config_path),
             "--manifest",

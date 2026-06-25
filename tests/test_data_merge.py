@@ -2,7 +2,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from gs_train.data import (
+from biotrainkit.data import (
     DataBundle,
     MultitaskGXEDataBundle,
     MultitaskGXEDataset,

@@ -1,13 +1,13 @@
 import numpy as np
 import pytest
 
-from gs_train.data import DataBundle, MultitaskGXEDataBundle
+from biotrainkit.data import DataBundle, MultitaskGXEDataBundle
 from tests.test_classical_sklearn_models import _dataset
 from tests.test_multitask_runner_dispatch import make_multitask_dataset
 
 
 def test_mlp_tuning_methods_return_raw_valid_metrics(monkeypatch, tmp_path):
-    from gs_train.models.mlp_lightning import LightningMLPTrainer
+    from biotrainkit.models.mlp_lightning import LightningMLPTrainer
 
     train = _dataset(
         ["s1", "s2"],
@@ -38,7 +38,7 @@ def test_mlp_tuning_methods_return_raw_valid_metrics(monkeypatch, tmp_path):
 
 
 def test_mlp_fit_final_writes_test_artifacts(monkeypatch, tmp_path):
-    from gs_train.models.mlp_lightning import LightningMLPTrainer
+    from biotrainkit.models.mlp_lightning import LightningMLPTrainer
 
     train = _dataset(
         ["s1", "s2"],
@@ -64,7 +64,7 @@ def test_mlp_fit_final_writes_test_artifacts(monkeypatch, tmp_path):
 
 
 def test_gxe_tuning_methods_return_raw_masked_valid_metrics(monkeypatch, tmp_path):
-    from gs_train.models.gxe_cross_attention import LightningGXECrossAttentionTrainer
+    from biotrainkit.models.gxe_cross_attention import LightningGXECrossAttentionTrainer
 
     data = MultitaskGXEDataBundle(
         train=make_multitask_dataset(["s1", "s2"]),
@@ -87,7 +87,7 @@ def test_gxe_tuning_methods_return_raw_masked_valid_metrics(monkeypatch, tmp_pat
 
 
 def test_gxe_metrics_include_global_masked_rmse():
-    from gs_train.models.gxe_cross_attention import multitask_regression_metrics
+    from biotrainkit.models.gxe_cross_attention import multitask_regression_metrics
 
     metrics = multitask_regression_metrics(
         y_true=np.asarray([[0.0, 0.0], [0.0, 0.0]], dtype=np.float32),
@@ -101,7 +101,7 @@ def test_gxe_metrics_include_global_masked_rmse():
 
 
 def test_gxe_fit_final_writes_test_artifacts(monkeypatch, tmp_path):
-    from gs_train.models.gxe_cross_attention import LightningGXECrossAttentionTrainer
+    from biotrainkit.models.gxe_cross_attention import LightningGXECrossAttentionTrainer
 
     data = MultitaskGXEDataBundle(
         train=make_multitask_dataset(["s1", "s2", "s3"]),

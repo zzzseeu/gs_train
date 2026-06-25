@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from gs_train.interfaces import MachineLearningTrainer
+from biotrainkit.interfaces import MachineLearningTrainer
 
 
 class MinimalTrainer(MachineLearningTrainer):

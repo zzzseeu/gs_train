@@ -5,12 +5,12 @@ from types import ModuleType, SimpleNamespace
 
 import pytest
 
-from gs_train.tune import _best_result_metrics
-from gs_train.tune import _prefix_metrics
-from gs_train.tune import _run_grid_search_with_data
-from gs_train.tune import _select_metric_or_raise
-from gs_train.tune import _train_tune_trial
-from gs_train.tune import run_grid_search_from_config
+from biotrainkit.tune import _best_result_metrics
+from biotrainkit.tune import _prefix_metrics
+from biotrainkit.tune import _run_grid_search_with_data
+from biotrainkit.tune import _select_metric_or_raise
+from biotrainkit.tune import _train_tune_trial
+from biotrainkit.tune import run_grid_search_from_config
 
 
 def test_run_grid_search_from_config_uses_reader_dispatch(monkeypatch, tmp_path: Path) -> None:
@@ -32,8 +32,8 @@ def test_run_grid_search_from_config_uses_reader_dispatch(monkeypatch, tmp_path:
         calls["grid_kwargs"] = kwargs
         return {"best_config": {"alpha": 1}, "best_metrics": {"valid_rmse": 0.0}}
 
-    monkeypatch.setattr("gs_train.readers.read_data_bundle", fake_read_data_bundle)
-    monkeypatch.setattr("gs_train.tune._run_grid_search_with_data", fake_run_grid_search_with_data)
+    monkeypatch.setattr("biotrainkit.readers.read_data_bundle", fake_read_data_bundle)
+    monkeypatch.setattr("biotrainkit.tune._run_grid_search_with_data", fake_run_grid_search_with_data)
 
     result = run_grid_search_from_config(
         model_name="fake_model",
@@ -60,9 +60,9 @@ def test_run_grid_search_from_config_requires_selection_contract(
     monkeypatch,
     tmp_path: Path,
 ) -> None:
-    monkeypatch.setattr("gs_train.readers.read_data_bundle", lambda config: object())
+    monkeypatch.setattr("biotrainkit.readers.read_data_bundle", lambda config: object())
     monkeypatch.setattr(
-        "gs_train.tune._run_grid_search_with_data",
+        "biotrainkit.tune._run_grid_search_with_data",
         lambda **kwargs: {"best_config": {}, "best_metrics": {}},
     )
 
@@ -102,8 +102,8 @@ def test_run_grid_search_from_config_forwards_gxe_selection_metric(
             "best_metrics": {"valid_masked_rmse": 0.0},
         }
 
-    monkeypatch.setattr("gs_train.readers.read_data_bundle", fake_read_data_bundle)
-    monkeypatch.setattr("gs_train.tune._run_grid_search_with_data", fake_run_grid_search_with_data)
+    monkeypatch.setattr("biotrainkit.readers.read_data_bundle", fake_read_data_bundle)
+    monkeypatch.setattr("biotrainkit.tune._run_grid_search_with_data", fake_run_grid_search_with_data)
 
     result = run_grid_search_from_config(
         model_name="gxe_cross_attention",

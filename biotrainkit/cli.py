@@ -4,8 +4,6 @@ import argparse
 import textwrap
 from pathlib import Path
 
-
-
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description="Unified training framework using YAML config files with optional CLI overrides.",
@@ -37,9 +35,9 @@ def build_parser() -> argparse.ArgumentParser:
               output.dir             output directory
 
             Example:
-              python train.py --config configs/lightgbm_example.yaml
-              python train.py --config configs/mlp_example.yaml --output-dir ./runs/debug_mlp --disable-tuning
-              python train.py --config configs/base.yaml --manifest task_manifest.csv --output-dir ./runs/batch
+              biotrainkit --config configs/lightgbm_example.yaml
+              biotrainkit --config configs/mlp_example.yaml --output-dir ./runs/debug_mlp --disable-tuning
+              biotrainkit --config configs/base.yaml --manifest task_manifest.csv --output-dir ./runs/batch
             """
         ),
     )
@@ -89,26 +87,6 @@ def build_parser() -> argparse.ArgumentParser:
         help="Stop manifest execution after the first failed task.",
     )
 
-    reporting_group = parser.add_argument_group("Reporting Overrides")
-    reporting_group.add_argument(
-        "--generate-report",
-        action="store_true",
-        help="Generate a training report after a successful run.",
-    )
-    reporting_group.add_argument(
-        "--no-generate-report",
-        action="store_true",
-        help="Disable report generation even if YAML enables it.",
-    )
-    reporting_group.add_argument(
-        "--report-format",
-        choices=["html", "pdf", "all"],
-        help="Override reporting.format from YAML.",
-    )
-    reporting_group.add_argument(
-        "--report-output-dir",
-        help="Override reporting.output_dir from YAML.",
-    )
     return parser
 
 
@@ -122,7 +100,7 @@ def load_yaml_config(path: str | Path) -> dict:
 def main() -> None:
     args = build_parser().parse_args()
 
-    from gs_train.runners import merge_config_overrides, run_from_config, run_manifest_from_config
+    from biotrainkit.runners import merge_config_overrides, run_from_config, run_manifest_from_config
 
     config = load_yaml_config(args.config)
     config["config_path"] = str(Path(args.config))
@@ -134,10 +112,6 @@ def main() -> None:
             "seed": args.seed,
             "output_dir": args.output_dir,
             "disable_tuning": args.disable_tuning,
-            "generate_report": args.generate_report,
-            "no_generate_report": args.no_generate_report,
-            "report_format": args.report_format,
-            "report_output_dir": args.report_output_dir,
         },
     )
     if args.manifest:

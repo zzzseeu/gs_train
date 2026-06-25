@@ -14,9 +14,9 @@ from sklearn.preprocessing import StandardScaler
 from torch import nn
 from torch.utils.data import DataLoader, TensorDataset
 
-from gs_train.data import MultitaskGXEDataBundle
-from gs_train.interfaces import DeepLearningTrainer
-from gs_train.plotting import (
+from biotrainkit.data import MultitaskGXEDataBundle
+from biotrainkit.interfaces import DeepLearningTrainer
+from biotrainkit.plotting import (
     plot_cv_metric_summary,
     plot_fold_variability,
     plot_loss_curves,

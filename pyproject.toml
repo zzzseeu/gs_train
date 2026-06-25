@@ -3,7 +3,7 @@ requires = ["setuptools>=68.0"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "gs-train"
+name = "biotrainkit"
 version = "0.1.0"
 description = "Genomic selection model training CLI"
 requires-python = ">=3.10"
@@ -24,14 +24,10 @@ rrblup = ["pyrrBLUP"]
 gblup = ["pyrrBLUP"]
 dl = ["torch", "lightning"]
 tune = ["ray[tune]"]
-report = ["jinja2", "weasyprint"]
-all = ["gs-train[rrblup,gblup,dl,tune,report]"]
+all = ["biotrainkit[rrblup,gblup,dl,tune]"]
 
 [project.scripts]
-gs-train = "gs_train.cli:main"
+biotrainkit = "biotrainkit.cli:main"
 
 [tool.setuptools.packages.find]
-include = ["gs_train*"]
-
-[tool.setuptools.package-data]
-gs_train = ["templates/*"]
+include = ["biotrainkit*"]

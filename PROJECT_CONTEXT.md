@@ -2,13 +2,13 @@
 
 ## Project Goal
 
-`gs-train` is a reusable genomic selection training package.
+BioTrainKit is a reusable genomic selection training package.
 
 Its long-term role is to train and evaluate GS models from prepared tabular or manifest-based inputs, not to own raw project data construction. The package should be usable across rice and future GS projects where phenotype correction, genotype matrix construction, SNP selection, sample splitting, and task generation are handled by the project or experiment repository.
 
 ## Scope Boundary
 
-`gs-train` owns:
+BioTrainKit owns:
 
 - unified training CLI
 - YAML config parsing and overrides
@@ -19,7 +19,6 @@ Its long-term role is to train and evaluate GS models from prepared tabular or m
 - model trainers
 - metrics
 - prediction export
-- report generation
 - optional hyperparameter tuning
 
 Project or experiment repositories own:
@@ -55,7 +54,7 @@ Preferred single-task supervised table:
 sample,value,<feature_1>,<feature_2>,...
 ```
 
-For location-aware rice GS, location one-hot columns may be in the label/context table and SNP features in the genotype table. `gs-train` may merge them by `sample`, but it should not decide how locations are encoded.
+For location-aware rice GS, location one-hot columns may be in the label/context table and SNP features in the genotype table. `biotrainkit` may merge them by `sample`, but it should not decide how locations are encoded.
 
 Training-ready multitask GxE inputs are constructed outside the package and read with `data.format=multitask_gxe_prebuilt`:
 
@@ -120,10 +119,10 @@ No package-specific environment variable is currently required.
 If future workflows need environment variables, prefer explicit names:
 
 ```text
-GS_TRAIN_CONFIG
-GS_TRAIN_OUTPUT_DIR
-GS_TRAIN_DATA_ROOT
-GS_TRAIN_NUM_THREADS
+BIOTRAINKIT_CONFIG
+BIOTRAINKIT_OUTPUT_DIR
+BIOTRAINKIT_DATA_ROOT
+BIOTRAINKIT_NUM_THREADS
 ```
 
 YAML config values should take precedence over environment variables. CLI overrides should take precedence over YAML.
@@ -133,9 +132,9 @@ YAML config values should take precedence over environment variables. CLI overri
 Package repository:
 
 ```text
-gs_train/
+biotrainkit/
   pyproject.toml
-  gs_train/
+  biotrainkit/
     cli.py
     data.py
     interfaces.py
@@ -144,20 +143,17 @@ gs_train/
     metrics.py
     plotting.py
     models/
-    reporting/
-    templates/
 ```
 
 Recommended future structure:
 
 ```text
-gs_train/
+biotrainkit/
   schemas.py
   readers.py
   data.py
   runners.py
   models/
-  reporting/
 ```
 
 Reference project structure:
@@ -181,9 +177,9 @@ rice2k_shujun/
 
 ## Naming Conventions
 
-- Package name: `gs-train`
-- Python import package: `gs_train`
-- CLI command: `gs-train`
+- Package name: `biotrainkit`
+- Python import package: `biotrainkit`
+- CLI command: `biotrainkit`
 - Model names currently used in config:
 
 ```text
@@ -244,13 +240,12 @@ model.params
 tuning.*
 runtime.*
 output.dir
-reporting.*
 ```
 
 ## Experiment Design Principles
 
 - Raw data processing belongs in project repositories.
-- Training-ready files should be immutable inputs to `gs-train` runs.
+- Training-ready files should be immutable inputs to `biotrainkit` runs.
 - Every training run should record input paths, model name, parameters, random seed, sample counts, feature counts, and metrics.
 - Training summaries should distinguish train, validation, internal CV evaluation/test fold, and fixed external test when those sets exist.
 - Metric names should remain stable across models; CV summary metrics should use `cv_mean_<metric>` and `cv_std_<metric>` in `metrics.json`.
